@@ -46,7 +46,7 @@ test('break choice survives required-checklist override flow',()=>{
 
 test('admin cannot bypass extra-work reason or break requirements',()=>{
   assert.match(adminHome,/관리자 추가 근무/);
-  assert.match(adminHome,/extraReasonSelect/);
+  assert.match(adminHome,/extraWorkReasonSelect/);
   assert.match(adminHome,/adminExtraReasonDetail/);
   assert.match(adminHome,/adminExtraBreakMinutes/);
   assert.match(adminHome,/runAdminAttendanceAction\(employeeId, action, \{ breakMinutes:minutes \}\)/);
