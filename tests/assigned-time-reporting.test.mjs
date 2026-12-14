@@ -14,7 +14,7 @@ test('Excel settlement time uses assigned hours for completed base shifts and ac
   assert.match(report,/session_type==='extra'/);
   assert.match(report,/return scheduledMinutes\(schedule\)/);
   assert.match(report,/attendance\?\.clock_out/);
-  assert.match(report,/기본근무=할당시간 · 추가근무=실제시간/);
+  assert.match(report,/기본근무=할당시간-휴게 60분 · 추가근무=실제시간/);
   assert.match(report,/정산 시간/);
   assert.match(report,/실제 시간/);
 });
@@ -26,8 +26,8 @@ test('Excel keeps actual attendance visible while making settlement totals expli
   assert.match(report,/할당 퇴근/);
   assert.match(report,/실제 출근/);
   assert.match(report,/실제 퇴근/);
-  assert.match(report,/기본 근무 · 할당시간 정산/);
-  assert.match(report,/추가 근무 · 실제시간 정산/);
+  assert.match(report,/기본 근무 · 휴게 .*분 제외 후 할당시간 정산/);
+  assert.match(report,/추가 근무 · 휴게 .*분 제외/);
 });
 
 test('admin views emphasize assigned hours and show settlement basis',()=>{
