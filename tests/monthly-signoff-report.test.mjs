@@ -15,7 +15,7 @@ test('monthly signoff is mandatory before rollover and records handwritten PNG s
   assert.match(ui,/signoffDaysRemaining\(\)<=2/);
   assert.match(ui,/previous>=SIGNOFF_START_MONTH/);
   assert.match(ui,/monthly-signoff-backdrop/);
-  assert.match(ui,/canvas id="\+id/);
+  assert.match(ui,/canvas id="'\+id\+'"/);
   assert.match(ui,/toDataURL\('image\/png'\)/);
   assert.match(ui,/수정 필요사항이 없습니다/);
   assert.match(ui,/수정사항을 관리자와 확인했고 반영 완료했습니다/);
