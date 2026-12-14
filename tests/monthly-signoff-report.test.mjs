@@ -62,6 +62,15 @@ test('employee report sheets include a 60-minute base break column and subtract 
   assert.match(report,/breakMinutes/);
 });
 
+test('personal sheet uses one merged signature block and a wider notes column',()=>{
+  assert.match(report,/J3:L3/);
+  assert.match(report,/J4:L4/);
+  assert.match(report,/서명란 \(근로자 · 관리자\)/);
+  assert.match(report,/\[11,6,12,16,10,10,10,10,10,7,7,8,34\]/);
+  assert.match(report,/fromCol:9,toCol:10,toColOff:290000/);
+  assert.match(report,/fromCol:10,fromColOff:290000,toCol:12/);
+});
+
 test('Excel creates drawing parts only when a real employee or admin signature exists',()=>{
   assert.match(report,/근로자 서명/);
   assert.match(report,/관리자 서명/);
