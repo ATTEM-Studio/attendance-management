@@ -49,5 +49,5 @@ test('API returns a clear stale-client message for unscheduled ordinary clock-in
 });
 
 test('PWA cache advances so installed apps receive the routing fix',()=>{
-  assert.match(build,/attendance-management-v28-hardening-v7/);
+  assert.match(build,/attendance-management-v28-hardening-v8/);
 });
