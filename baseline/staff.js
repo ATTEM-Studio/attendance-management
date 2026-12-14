@@ -44,7 +44,7 @@ function renderToday() {
     ${bottomTabs('today')}
   </main>`;
   bindTabs();
-  if (hero.primaryAction) document.querySelector('#attendanceAction').onclick = () => hero.primaryAction === 'clock_in' ? openClockInConfirmSheet() : doAttendance(hero.primaryAction);
+  if (hero.primaryAction) document.querySelector('#attendanceAction').onclick = () => hero.primaryAction === 'clock_in' ? openClockInConfirmSheet() : (hero.primaryAction === 'clock_out' && daily.open?.sessionType === 'extra' ? openExtraClockOutSheet() : doAttendance(hero.primaryAction));
   document.querySelector('#startExtraWork')?.addEventListener('click', openExtraWorkConfirmSheet);
   document.querySelector('#cancelClockOut')?.addEventListener('click', openCancelClockOutSheet);
   document.querySelectorAll('[data-task-complete]').forEach((button) => { button.onclick = () => completeTask(button.dataset.taskComplete); });
@@ -104,12 +104,57 @@ function openClockInConfirmSheet() {
     } catch {}
   };
 }
+const EXTRA_WORK_REASON_OPTIONS = [
+  ['substitute','대타'],
+  ['baking','베이킹'],
+  ['closing','마감·정리'],
+  ['event','행사·단체주문'],
+  ['urgent','긴급업무'],
+  ['other','기타'],
+];
+function extraWorkReasonLabel(value) {
+  return EXTRA_WORK_REASON_OPTIONS.find(([key]) => key === value)?.[1] || '기타';
+}
+function extraWorkReasonSelect(value = '') {
+  return `<label class="field extra-work-field"><span>추가 근무 사유 <b>필수</b></span><select id="extraReasonCategory"><option value="">사유 선택</option>${EXTRA_WORK_REASON_OPTIONS.map(([key,label]) => `<option value="${key}" ${key === value ? 'selected' : ''}>${label}</option>`).join('')}</select><span class="field-error" id="extraReasonCategoryError"></span></label>`;
+}
 function openExtraWorkConfirmSheet() {
-  openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">추가 근무</span><h2>오늘 추가 근무를 시작하시겠습니까?</h2><p>이미 완료한 근무 기록은 그대로 유지되고 새로운 근무 구간이 추가됩니다.</p></div></div><div class="sheet-notice">추가 근무는 예정 시간이 없는 긴급 편성으로 기록되며 실제 근무시간만 합산됩니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button primary-action" id="confirmExtraWork"><span>추가 근무 시작</span></button></div>`, { size:'compact clock-in-confirm-sheet' });
+  openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">추가 근무</span><h2>추가 근무 사유를 먼저 남겨주세요.</h2><p>정규 근무가 아닌 추가 근무는 사유가 저장되어야 시작할 수 있고, 이후 관리자가 정당성을 검토합니다.</p></div></div>${extraWorkReasonSelect()}${field({ id:'extraReasonDetail', label:'상세 내용', textarea:true, placeholder:'예: 김OO님 대타로 마감까지 근무합니다.' })}<div class="sheet-notice">추가 근무 시간은 실제 출퇴근 기준으로 기록됩니다. 퇴근할 때 휴게시간도 반드시 입력해야 합니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button primary-action" id="confirmExtraWork"><span>사유 확인 후 시작</span></button></div>`, { size:'compact clock-in-confirm-sheet extra-work-start-sheet' });
   document.querySelector('#confirmExtraWork').onclick = async () => {
+    clearFieldErrors(document.querySelector('.glass-sheet'));
+    const category = document.querySelector('#extraReasonCategory')?.value || '';
+    const detail = document.querySelector('#extraReasonDetail')?.value.trim() || '';
+    if (!category) return showFieldError('extraReasonCategory', '추가 근무 사유를 선택해 주세요.');
+    if (detail.length < 2) return showFieldError('extraReasonDetail', '상세 내용을 2자 이상 입력해 주세요.');
     const button = document.querySelector('#confirmExtraWork');
     try {
-      await doAttendance('start_extra', { fromSheet:true, sourceButton:button });
+      await doAttendance('start_extra', { fromSheet:true, sourceButton:button, extraReasonCategory:category, extraReasonDetail:detail });
+      dismissLayer(document.querySelector('.sheet-backdrop'));
+    } catch {}
+  };
+}
+function openExtraClockOutSheet() {
+  const daily = dailyAttendanceSummary(session.employeeId, kstDate());
+  const attendance = daily.open;
+  if (!attendance || attendance.sessionType !== 'extra') return doAttendance('clock_out');
+  const reason = attendance.extraReasonDetail ? `${extraWorkReasonLabel(attendance.extraReasonCategory)} · ${attendance.extraReasonDetail}` : extraWorkReasonLabel(attendance.extraReasonCategory);
+  openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">추가 근무 퇴근</span><h2>휴게시간을 입력해 주세요.</h2><p>휴게시간을 제외한 실제 추가 근무시간이 저장됩니다.</p></div></div><div class="extra-work-reason-summary"><span>추가 근무 사유</span><b>${esc(reason)}</b><small>${fmtTime(attendance.clockIn)} 시작</small></div><div class="extra-break-quick" aria-label="휴게시간 빠른 선택">${[0,30,60].map((minutes) => `<button type="button" data-extra-break="${minutes}">${minutes}분</button>`).join('')}</div><label class="field extra-work-field"><span>휴게시간(분) <b>필수</b></span><input id="extraBreakMinutes" type="number" min="0" max="720" step="1" inputmode="numeric" placeholder="예: 30"><span class="field-error" id="extraBreakMinutesError"></span></label><div class="sheet-notice">휴게가 없었더라도 <b>0분</b>을 직접 선택하거나 입력해야 퇴근할 수 있습니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button destructive-action" id="confirmExtraClockOut"><span>휴게시간 확인 후 퇴근</span></button></div>`, { size:'compact extra-work-clockout-sheet' });
+  document.querySelectorAll('[data-extra-break]').forEach((button) => {
+    button.onclick = () => {
+      document.querySelectorAll('[data-extra-break]').forEach((row) => row.classList.toggle('is-active', row === button));
+      const input = document.querySelector('#extraBreakMinutes');
+      if (input) input.value = button.dataset.extraBreak;
+    };
+  });
+  document.querySelector('#confirmExtraClockOut').onclick = async () => {
+    clearFieldErrors(document.querySelector('.glass-sheet'));
+    const raw = document.querySelector('#extraBreakMinutes')?.value;
+    if (raw === '' || raw === undefined) return showFieldError('extraBreakMinutes', '휴게시간을 입력해 주세요. 휴게가 없으면 0을 입력하세요.');
+    const minutes = Number(raw);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 720) return showFieldError('extraBreakMinutes', '휴게시간을 분 단위로 정확히 입력해 주세요.');
+    const button = document.querySelector('#confirmExtraClockOut');
+    try {
+      await doAttendance('clock_out', { fromSheet:true, sourceButton:button, breakMinutes:minutes });
       dismissLayer(document.querySelector('.sheet-backdrop'));
     } catch {}
   };
@@ -124,7 +169,7 @@ function openCancelClockOutSheet() {
     catch {} finally { setPending(button, false); }
   };
 }
-function openChecklistClockOutSheet(pendingItems = []) {
+function openChecklistClockOutSheet(pendingItems = [], attendanceOptions = {}) {
   const items = pendingItems.map((item) => `<li><span>${esc(checklistShiftLabel(item.shiftType))}</span><b>${esc(item.title)}</b></li>`).join('');
   openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker warning-kicker">필수 업무 확인</span><h2>아직 완료하지 않은 필수 업무가 있어요.</h2><p>업무를 확인할 수 없는 예외 상황이라면 사유를 남긴 뒤 퇴근할 수 있습니다.</p></div></div><ul class="checklist-pending-list">${items}</ul>${field({ id:'checklistOverrideReason', label:'미완료 사유', textarea:true, placeholder:'예: 긴급 교대 요청으로 다음 근무자에게 인계했습니다.' })}<div class="sheet-actions"><button class="action-button secondary-action" id="reviewChecklistBeforeClockOut"><span>체크리스트 확인</span></button><button class="action-button destructive-action" id="confirmChecklistOverrideClockOut"><span>사유 입력 후 퇴근</span></button></div>`, { size:'compact checklist-override-sheet' });
   document.querySelector('#reviewChecklistBeforeClockOut').onclick = () => {
@@ -137,12 +182,12 @@ function openChecklistClockOutSheet(pendingItems = []) {
     if (!reason) return showFieldError('checklistOverrideReason', '미완료 사유를 입력해 주세요.');
     const button = document.querySelector('#confirmChecklistOverrideClockOut');
     try {
-      await doAttendance('clock_out', { fromSheet:true, sourceButton:button, checklistOverrideReason:reason });
+      await doAttendance('clock_out', { fromSheet:true, sourceButton:button, checklistOverrideReason:reason, breakMinutes:attendanceOptions.breakMinutes });
       dismissLayer(document.querySelector('.sheet-backdrop'));
     } catch {}
   };
 }
-async function doAttendance(action, { fromSheet = false, sourceButton = null, checklistOverrideReason = '' } = {}) {
+async function doAttendance(action, { fromSheet = false, sourceButton = null, checklistOverrideReason = '', extraReasonCategory = '', extraReasonDetail = '', breakMinutes = undefined } = {}) {
   if (busy) return;
   busy = true;
   const button = sourceButton || (fromSheet ? document.querySelector('#confirmCancelClockOut') : document.querySelector('#attendanceAction'));
@@ -152,7 +197,7 @@ async function doAttendance(action, { fromSheet = false, sourceButton = null, ch
         : '취소 중';
   setPending(button, true, pendingLabel);
   try {
-    await api.attendance(session.token, action, checklistOverrideReason);
+    await api.attendance(session.token, action, { checklistOverrideReason, extraReasonCategory, extraReasonDetail, breakMinutes });
     haptic(action === 'cancel_clock_out' ? [12, 40, 12] : 12);
     if (!fromSheet && button) button.classList.add('success-pop');
     await load(currentMonth());
@@ -165,7 +210,7 @@ async function doAttendance(action, { fromSheet = false, sourceButton = null, ch
   } catch (e) {
     if (action === 'clock_out' && e.data?.requiresChecklistOverride) {
       if (fromSheet) dismissLayer(document.querySelector('.sheet-backdrop'));
-      setTimeout(() => openChecklistClockOutSheet(e.data?.pendingItems || []), fromSheet ? 170 : 0);
+      setTimeout(() => openChecklistClockOutSheet(e.data?.pendingItems || [], { breakMinutes }), fromSheet ? 170 : 0);
       return;
     }
     toastMsg(e.message);
@@ -246,7 +291,12 @@ function openRecordDetail(date) {
   const daily = dailyAttendanceSummary(employee.id, date);
   const total = daily.totalWorkMinutes + (daily.open?.clockIn ? liveMinutes(daily.open.clockIn) : 0);
   const rows = sessions.length
-    ? sessions.map((attendance) => `<div><span>${esc(sessionLabel(attendance))} · ${fmtTime(attendance.clockIn)}–${fmtTime(attendance.clockOut)}</span><b>${attendance.clockOut ? formatMinutes(attendance.workMinutes || 0) : '근무 중'}</b></div>`).join('')
+    ? sessions.map((attendance) => {
+      const extraMeta = attendance.sessionType === 'extra'
+        ? `<small class="record-extra-meta">${esc(extraWorkReasonLabel(attendance.extraReasonCategory))}${attendance.extraReasonDetail ? ` · ${esc(attendance.extraReasonDetail)}` : ''}${attendance.clockOut ? ` · 휴게 ${Number(attendance.breakMinutes || 0)}분` : ''}</small>`
+        : '';
+      return `<div class="record-session-detail"><span>${esc(sessionLabel(attendance))} · ${fmtTime(attendance.clockIn)}–${fmtTime(attendance.clockOut)}${extraMeta}</span><b>${attendance.clockOut ? formatMinutes(attendance.workMinutes || 0) : '근무 중'}</b></div>`;
+    }).join('')
     : '<div><span>근태 기록</span><b>없음</b></div>';
   openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">${esc(longDate(date))}</span><h2>${sessions.length ? `${sessions.length}개 근무 구간` : schedule ? `${schedule.scheduledStart} — ${schedule.scheduledEnd}` : '예정 시간 없음'}</h2><p>이 날의 근무 기록을 구간별로 보여드립니다.</p></div></div><div class="detail-list">${rows}${sessions.length ? `<div><span>오늘 총 근무</span><b>${formatMinutes(total)}</b></div>` : ''}</div><button class="action-button primary-action" data-close><span>확인</span></button>`, { size:'compact' });
 }

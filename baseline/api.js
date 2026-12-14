@@ -69,8 +69,15 @@ const api = {
   adminLogin: (pin) => request('admin-login', { method: 'POST', body: { pin } }),
   bootstrap: (token, month) => request(`bootstrap?month=${encodeURIComponent(month)}`, { token }),
   logout: (token) => request('logout', { method: 'POST', token }),
-  attendance: (token, action, checklistOverrideReason = '') => request('attendance', { method: 'POST', token, body: { action, checklistOverrideReason } }),
-  adminAttendance: (token, employeeId, action, checklistOverrideReason = '') => request('admin-attendance', { method: 'POST', token, body: { employeeId, action, checklistOverrideReason } }),
+  attendance: (token, action, options = {}) => {
+    const payload = typeof options === 'string' ? { checklistOverrideReason:options } : (options || {});
+    return request('attendance', { method: 'POST', token, body: { action, ...payload } });
+  },
+  adminAttendance: (token, employeeId, action, options = {}) => {
+    const payload = typeof options === 'string' ? { checklistOverrideReason:options } : (options || {});
+    return request('admin-attendance', { method: 'POST', token, body: { employeeId, action, ...payload } });
+  },
+  reviewExtraWork: (token, attendanceId, status, note = '') => request('extra-review', { method:'POST', token, body:{ attendanceId, status, note } }),
   completeTask: (token, taskAssignmentId) => request('task-complete', { method: 'POST', token, body: { taskAssignmentId } }),
   addEmployee: (token, payload) => request('employee', { method: 'POST', token, body: payload }),
   setEmployeeStatus: (token, employeeId, active) => request('employee-status', { method: 'POST', token, body: { employeeId, active } }),
