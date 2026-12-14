@@ -44,7 +44,7 @@ function renderToday() {
     ${bottomTabs('today')}
   </main>`;
   bindTabs();
-  if (hero.primaryAction) document.querySelector('#attendanceAction').onclick = () => hero.primaryAction === 'clock_in' ? openClockInConfirmSheet() : (hero.primaryAction === 'clock_out' && daily.open?.sessionType === 'extra' ? openExtraClockOutSheet() : doAttendance(hero.primaryAction));
+  if (hero.primaryAction) document.querySelector('#attendanceAction').onclick = () => hero.primaryAction === 'clock_in' ? openClockInConfirmSheet() : hero.primaryAction === 'start_extra' ? openExtraWorkConfirmSheet() : (hero.primaryAction === 'clock_out' && daily.open?.sessionType === 'extra' ? openExtraClockOutSheet() : doAttendance(hero.primaryAction));
   document.querySelector('#startExtraWork')?.addEventListener('click', openExtraWorkConfirmSheet);
   document.querySelector('#cancelClockOut')?.addEventListener('click', openCancelClockOutSheet);
   document.querySelectorAll('[data-task-complete]').forEach((button) => { button.onclick = () => completeTask(button.dataset.taskComplete); });

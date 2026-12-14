@@ -78,9 +78,11 @@ function adminAttendanceActionState(employee, date) {
     };
   }
   return {
-    status: schedule ? '출근 전' : '일정 없음',
-    detail: schedule ? `${schedule.scheduledStart} — ${schedule.scheduledEnd}` : '오늘 배정된 근무표가 없습니다.',
-    action: 'clock_in', label: '출근 처리', tone: 'primary-action',
+    status: schedule ? '출근 전' : '일정 없음 · 추가근무 필요',
+    detail: schedule ? `${schedule.scheduledStart} — ${schedule.scheduledEnd}` : '오늘 배정된 근무표가 없어 추가근무로 기록해야 합니다.',
+    action: schedule ? 'clock_in' : 'start_extra',
+    label: schedule ? '출근 처리' : '추가근무 시작',
+    tone: schedule ? 'primary-action' : 'secondary-action',
   };
 }
 function adminAttendanceTabMarkup(date, staff) {
