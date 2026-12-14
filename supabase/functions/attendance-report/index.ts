@@ -184,7 +184,8 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
   const wbs=names.map((n,i)=>`<sheet name="${esc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('');
   const defs=names.map((n,i)=>`<definedName name="_xlnm.Print_Area" localSheetId="${i}">'${n.replaceAll("'","''")}'!${areas[i]}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${n.replaceAll("'","''")}'!$${titles[i]}:$${titles[i]}</definedName>`).join('');
   const wb=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${wbs}</sheets><definedNames>${defs}</definedNames></workbook>`;
-  const ct=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
+  const drawingTypes=drawingMeta.map(meta=>`<Override PartName="/xl/drawings/drawing${meta.drawingIndex}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('');
+  const ct=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawingTypes}</Types>`;
   const rels=`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
   const wrels=`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   const z:any={
@@ -195,6 +196,13 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
     'xl/styles.xml':strToU8(styles),
   };
   sheets.forEach((x,i)=>z[`xl/worksheets/sheet${i+1}.xml`]=strToU8(x));
+  for(const meta of drawingMeta){
+    z[`xl/worksheets/_rels/sheet${meta.sheetIndex}.xml.rels`]=strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${meta.drawingIndex}.xml"/></Relationships>`);
+    z[`xl/drawings/drawing${meta.drawingIndex}.xml`]=strToU8(drawing());
+    z[`xl/drawings/_rels/drawing${meta.drawingIndex}.xml.rels`]=strToU8(drawingRels(meta.employeeImage,meta.adminImage));
+    z[`xl/media/${meta.employeeImage}`]=pngBytes(meta.employeeSign.signature_data_url);
+    z[`xl/media/${meta.adminImage}`]=pngBytes(meta.adminSign.signature_data_url);
+  }
   return zipSync(z,{level:6});
 }
 
