@@ -126,36 +126,59 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
   areas.push(`$A$1:$N${r}`);
   titles.push(integratedHeader);
 
+
+  let personalNo=0;
   for(const e of rel){
+    personalNo++;
     const name=`${e.name.replace(/[\\/?*\[\]:]/g,' ').slice(0,26)}_근태`.slice(0,31);
     names.push(name);
     const er=rec.filter(x=>x.employee_id===e.id);
     const aa=att.filter(a=>a.employee_id===e.id);
+    const employeeSign=signaturePack.employee.get(e.id);
+    const adminSign=signaturePack.admin;
+    const totalBreak=er.reduce((n,x)=>n+(x.attendance?.clock_in?reportBreakMinutes(x.attendance,x.schedule):0),0);
+    const actualTotal=er.reduce((n,x)=>n+actualMinutes(x.attendance,x.schedule),0);
+    const settlementTotal=er.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0);
+    const staffDate=employeeSign?.signed_at?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul'}).format(new Date(employeeSign.signed_at)):'';
+    const adminDate=adminSign?.signed_at?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul'}).format(new Date(adminSign.signed_at)):'';
     rows=[
       rw(1,[sc(1,1,`${e.name} 개인 근태관리 기록 보고서`,1)],30),
-      rw(2,[sc(2,1,'근무 정산 참고용 · 기본근무=할당시간 · 추가근무=실제시간',2)]),
-      rw(4,[sc(4,1,'사업장',3),sc(4,2,store,4),sc(4,4,'직원',3),sc(4,5,e.name,4),sc(4,7,'직급',3),sc(4,8,e.position,4)]),
-      rw(5,[sc(5,1,'대상기간',3),sc(5,2,month,4)]),
-      rw(7,[sc(7,1,'근무일',5),nc(7,2,workDays(aa),6),sc(7,3,'근무구간',5),nc(7,4,aa.filter(a=>a.clock_in).length,6),sc(7,5,'정산 근무',5),sc(7,6,fm(er.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0)),6),sc(7,7,'실제 기록',5),sc(7,8,fm(aa.reduce((n,a)=>n+actualMinutes(a),0)),6),sc(7,9,'지각',5),nc(7,10,aa.filter(a=>a.late_minutes>0).length,6),sc(7,11,'조퇴',5),nc(7,12,aa.filter(a=>a.early_leave_minutes>0).length,6)]),
-      rw(9,['날짜','요일','근무 구분','할당 근무','실제 출근','실제 퇴근','실제 시간','정산 시간','지각','조퇴','연장','비고'].map((v,i)=>sc(9,i+1,v,7)),24)
+      rw(2,[sc(2,1,'휴게시간 제외 기준 · 기본근무 휴게 60분 · 추가근무 입력 휴게 적용',2)]),
+      rw(3,[sc(3,1,'사업장',3),sc(3,2,store,4),sc(3,4,'직원',3),sc(3,5,e.name,4),sc(3,7,'직급',3),sc(3,8,e.position,4),sc(3,10,'근로자 서명',3),sc(3,12,'관리자 서명',3)],22),
+      rw(4,[sc(4,1,'대상기간',3),sc(4,2,month,4),sc(4,10,'',8),sc(4,11,'',8),sc(4,12,'',8),sc(4,13,'',8)],28),
+      rw(5,[sc(5,10,'',8),sc(5,11,'',8),sc(5,12,'',8),sc(5,13,'',8)],28),
+      rw(6,[sc(6,10,staffDate?`서명일 ${staffDate}`:'',2),sc(6,12,adminDate?`서명일 ${adminDate}`:'',2)]),
+      rw(7,[sc(7,1,'근무일',5),nc(7,2,workDays(aa),6),sc(7,3,'근무구간',5),nc(7,4,aa.filter(a=>a.clock_in).length,6),sc(7,5,'휴게시간',5),sc(7,6,fm(totalBreak),6),sc(7,7,'정산 근무',5),sc(7,8,fm(settlementTotal),6),sc(7,9,'실제 기록',5),sc(7,10,fm(actualTotal),6),sc(7,11,'지각',5),nc(7,12,aa.filter(a=>a.late_minutes>0).length,6)]),
+      rw(9,['날짜','요일','근무 구분','할당 근무','휴게시간','실제 출근','실제 퇴근','실제 시간','정산 시간','지각','조퇴','연장','비고'].map((v,i)=>sc(9,i+1,v,7)),24)
     ];
     r=10;
     for(const x of er){
       const a=x.attendance;
-      const s=x.schedule||{};
+      const sch=x.schedule||{};
+      const breakMinutes=a?.clock_in?reportBreakMinutes(a,sch):(sch.scheduled_start?baseBreakMinutes(sch):0);
+      const note=!a?.clock_in?'미출근'
+        :a?.session_type==='extra'?`추가 근무 · 휴게 ${breakMinutes}분 제외`
+        :sch.scheduled_start?`기본 근무 · 휴게 ${breakMinutes}분 제외 후 할당시간 정산`
+        :'기본 근무 · 실제시간 기준';
       rows.push(rw(r,[
         sc(r,1,x.work_date,8),sc(r,2,wd(x.work_date),8),sc(r,3,a?sl(a):'기본 근무',8),
-        sc(r,4,s.scheduled_start?`${String(s.scheduled_start).slice(0,5)}–${String(s.scheduled_end).slice(0,5)}`:'',8),
-        sc(r,5,ft(a?.clock_in),8),sc(r,6,ft(a?.clock_out),8),sc(r,7,a?.clock_in?fm(actualMinutes(a)):'',8),sc(r,8,a?.clock_in?fm(settlementMinutes(a,s)):'',10),
-        sc(r,9,a?.late_minutes||'',8),sc(r,10,a?.early_leave_minutes||'',8),sc(r,11,a?.overtime_minutes||'',8),
-        sc(r,12,!a?.clock_in?'미출근':a?.session_type==='extra'?'추가 근무 · 실제시간 정산':s.scheduled_start?'기본 근무 · 할당시간 정산':'기본 근무 · 실제시간 대체',8)
+        sc(r,4,sch.scheduled_start?`${String(sch.scheduled_start).slice(0,5)}–${String(sch.scheduled_end).slice(0,5)}`:'',8),
+        sc(r,5,`${breakMinutes}분`,8),sc(r,6,ft(a?.clock_in),8),sc(r,7,ft(a?.clock_out),8),
+        sc(r,8,a?.clock_in?fm(actualMinutes(a,sch)):'',8),sc(r,9,a?.clock_in?fm(settlementMinutes(a,sch)):'',10),
+        sc(r,10,a?.late_minutes||'',8),sc(r,11,a?.early_leave_minutes||'',8),sc(r,12,a?.overtime_minutes||'',8),sc(r,13,note,8)
       ]));
       r++;
     }
-    rows.push(rw(r,[sc(r,1,'월 합계',10),sc(r,7,fm(aa.reduce((n,a)=>n+actualMinutes(a),0)),10),sc(r,8,fm(er.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0)),10),sc(r,9,String(aa.reduce((n,a)=>n+(a.late_minutes||0),0)),10),sc(r,10,String(aa.reduce((n,a)=>n+(a.early_leave_minutes||0),0)),10),sc(r,11,fm(aa.reduce((n,a)=>n+(a.overtime_minutes||0),0)),10)]));
-    sheets.push(sheet(rows,['A1:L1',`A${r}:F${r}`],[11,6,12,16,10,10,10,10,7,7,8,18],9,`A1:L${r}`));
-    areas.push(`$A$1:$L${r}`);
+    rows.push(rw(r,[sc(r,1,'월 합계',10),sc(r,5,fm(totalBreak),10),sc(r,8,fm(actualTotal),10),sc(r,9,fm(settlementTotal),10),sc(r,10,String(aa.reduce((n,a)=>n+(a.late_minutes||0),0)),10),sc(r,11,String(aa.reduce((n,a)=>n+(a.early_leave_minutes||0),0)),10),sc(r,12,fm(aa.reduce((n,a)=>n+(a.overtime_minutes||0),0)),10)]));
+    const merges=['A1:M1','A2:I2','J3:K3','L3:M3','J6:K6','L6:M6',`A${r}:D${r}`];
+    const sheetIndex=sheets.length+1;
+    const drawingIndex=personalNo;
+    const employeeImage=`signature-employee-${personalNo}.png`;
+    const adminImage=`signature-admin-${personalNo}.png`;
+    sheets.push(sheet(rows,merges,[11,6,12,16,10,10,10,10,10,7,7,8,20],9,`A1:M${r}`,true));
+    areas.push(`$A$1:$M${r}`);
     titles.push(9);
+    drawingMeta.push({sheetIndex,drawingIndex,employeeImage,adminImage,employeeSign,adminSign});
   }
 
   const wbs=names.map((n,i)=>`<sheet name="${esc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('');
