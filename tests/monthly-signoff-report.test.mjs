@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const [ui,edge,report,migration,build]=await Promise.all([
+  readFile(new URL('../monthly-signoff.js',import.meta.url),'utf8'),
+  readFile(new URL('../supabase/functions/attendance-signoff/index.ts',import.meta.url),'utf8'),
+  readFile(new URL('../supabase/functions/attendance-report/index.ts',import.meta.url),'utf8'),
+  readFile(new URL('../supabase/migrations/20261214183000_monthly_attendance_signoffs.sql',import.meta.url),'utf8'),
+  readFile(new URL('../build.mjs',import.meta.url),'utf8'),
+]);
+
+test('monthly signoff is mandatory before rollover and records handwritten PNG signatures',()=>{
+  assert.match(ui,/SIGNOFF_START_MONTH='2026-12'/);
+  assert.match(ui,/signoffDaysRemaining\(\)<=2/);
+  assert.match(ui,/previous>=SIGNOFF_START_MONTH/);
+  assert.match(ui,/monthly-signoff-backdrop/);
+  assert.match(ui,/canvas id="\+id/);
+  assert.match(ui,/toDataURL\('image\/png'\)/);
+  assert.match(ui,/수정 필요사항이 없습니다/);
+  assert.match(ui,/수정사항을 관리자와 확인했고 반영 완료했습니다/);
+  assert.match(ui,/법적 권리를 포기한다는 의미가 아닙니다/);
+});
+
+test('record changes invalidate staff signoff and staff re-sign invalidates admin signoff',()=>{
+  assert.match(edge,/snapshot_hash/);
+  assert.match(edge,/data&&data\.snapshot_hash===snap\.hash/);
+  assert.match(edge,/monthly_admin_signoffs'\)\.delete\(\)\.eq\('month_key',month\)/);
+  assert.match(edge,/employeeSignoffs:signoffs/);
+});
+
+test('admin can sign only after all relevant employees have valid signoffs',()=>{
+  assert.match(edge,/snap\.signoffs\.some\(\(r:any\)=>!r\.valid\)/);
+  assert.match(edge,/모든 근로자의 월말 확인 서명이 완료된 뒤 관리자 서명을 진행해 주세요/);
+  assert.match(ui,/allEmployeesValid/);
+  assert.match(ui,/관리자 최종 서명/);
+});
+
+test('Excel export is blocked until employee and admin signatures are valid',()=>{
+  assert.match(ui,/if\(!status\.allEmployeesValid\|\|!status\.adminValid\)/);
+  assert.match(ui,/월말 서명을 완료한 뒤 Excel을 출력할 수 있습니다/);
+  assert.match(report,/validateMonthlySignatures/);
+  assert.match(report,/모든 근로자의 월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다/);
+  assert.match(report,/관리자 월 마감 서명을 완료한 뒤 Excel을 출력할 수 있습니다/);
+});
+
+test('employee report sheets include a 60-minute base break column and subtract breaks from work time',()=>{
+  assert.match(report,/const BASE_BREAK_MINUTES=60/);
+  assert.match(report,/scheduledSpanMinutes\(schedule\)-baseBreakMinutes\(schedule\)/);
+  assert.match(report,/gross-reportBreakMinutes\(attendance,schedule\)/);
+  assert.match(report,/휴게시간 제외 기준/);
+  assert.match(report,/기본근무 휴게 60분/);
+  assert.match(report,/휴게시간/);
+  assert.match(report,/breakMinutes/);
+});
+
+test('each employee sheet reserves worker and manager signature areas and packages PNG drawings',()=>{
+  assert.match(report,/근로자 서명/);
+  assert.match(report,/관리자 서명/);
+  assert.match(report,/drawingMeta/);
+  assert.match(report,/xl\/drawings\/drawing/);
+  assert.match(report,/xl\/media\//);
+  assert.match(report,/pngBytes\(meta\.employeeSign\.signature_data_url\)/);
+  assert.match(report,/pngBytes\(meta\.adminSign\.signature_data_url\)/);
+  assert.match(report,/<drawing r:id="rId1"\/>/);
+});
+
+test('signoff tables are private service-only records',()=>{
+  assert.match(migration,/monthly_employee_signoffs/);
+  assert.match(migration,/monthly_admin_signoffs/);
+  assert.match(migration,/enable row level security/);
+  assert.match(migration,/revoke all on table public\.monthly_employee_signoffs from anon, authenticated/);
+  assert.match(migration,/revoke all on table public\.monthly_admin_signoffs from anon, authenticated/);
+});
+
+test('PWA cache is bumped so installed apps receive month-end signoff UI',()=>{
+  assert.match(build,/monthly-signoff\.js/);
+  assert.match(build,/styles-monthly-signoff\.css/);
+  assert.match(build,/attendance-management-v28-hardening-v8/);
+});
