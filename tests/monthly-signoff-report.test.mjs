@@ -41,42 +41,15 @@ test('admin can sign only after all relevant employees have valid signoffs',()=>
   assert.match(ui,/관리자 최종 서명/);
 });
 
-test('unsigned Excel export warns once but remains downloadable with blank signature fields',()=>{
+test('unsigned Excel export warns once and keeps unsigned signature areas as plain blank cells',()=>{
   assert.match(ui,/openUnsignedExcelWarning/);
   assert.match(ui,/서명 없이 다운로드/);
   assert.match(ui,/수기로 서명할 수 있습니다/);
   assert.match(report,/collectMonthlySignatures/);
-  assert.match(report,/BLANK_SIGNATURE_DATA_URL/);
+  assert.doesNotMatch(report,/BLANK_SIGNATURE_DATA_URL/);
+  assert.match(report,/const employeeSign=signaturePack\.employee\.get\(e\.id\)\|\|null/);
+  assert.match(report,/const adminSign=signaturePack\.admin\|\|null/);
   assert.doesNotMatch(report,/validateMonthlySignatures/);
-  assert.doesNotMatch(report,/월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다/);
-});
-
-test('blank signature fallback is a structurally valid PNG with correct CRCs',()=>{
-  const match=report.match(/BLANK_SIGNATURE_DATA_URL='data:image\/png;base64,([^']+)'/);
-  assert.ok(match,'blank signature PNG constant must exist');
-  const bytes=Buffer.from(match[1],'base64');
-  assert.deepEqual([...bytes.subarray(0,8)],[137,80,78,71,13,10,26,10]);
-
-  const crc32=(buffer)=>{
-    let crc=0xffffffff;
-    for(const byte of buffer){
-      crc^=byte;
-      for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
-    }
-    return (crc^0xffffffff)>>>0;
-  };
-  let offset=8;
-  let sawIEND=false;
-  while(offset+12<=bytes.length){
-    const length=bytes.readUInt32BE(offset);
-    const type=bytes.subarray(offset+4,offset+8);
-    const data=bytes.subarray(offset+8,offset+8+length);
-    const expected=bytes.readUInt32BE(offset+8+length);
-    assert.equal(crc32(Buffer.concat([type,data])),expected,'PNG chunk CRC must match');
-    offset+=12+length;
-    if(type.toString('ascii')==='IEND'){sawIEND=true;break;}
-  }
-  assert.equal(sawIEND,true);
 });
 
 test('employee report sheets include a 60-minute base break column and subtract breaks from work time',()=>{
@@ -89,15 +62,17 @@ test('employee report sheets include a 60-minute base break column and subtract 
   assert.match(report,/breakMinutes/);
 });
 
-test('each employee sheet reserves worker and manager signature areas and packages PNG drawings',()=>{
+test('Excel creates drawing parts only when a real employee or admin signature exists',()=>{
   assert.match(report,/근로자 서명/);
   assert.match(report,/관리자 서명/);
-  assert.match(report,/drawingMeta/);
-  assert.match(report,/xl\/drawings\/drawing/);
-  assert.match(report,/xl\/media\//);
-  assert.match(report,/pngBytes\(meta\.employeeSign\.signature_data_url\)/);
-  assert.match(report,/pngBytes\(meta\.adminSign\.signature_data_url\)/);
-  assert.match(report,/<drawing r:id="rId1"\/>/);
+  assert.match(report,/const pictures:SignaturePicture\[\]=\[\]/);
+  assert.match(report,/if\(employeeSign\) pictures\.push/);
+  assert.match(report,/if\(adminSign\) pictures\.push/);
+  assert.match(report,/const hasDrawing=pictures\.length>0/);
+  assert.match(report,/if\(hasDrawing\).*drawingMeta\.push/s);
+  assert.match(report,/drawing\(meta\.pictures\)/);
+  assert.match(report,/drawingRels\(meta\.pictures\)/);
+  assert.match(report,/for\(const picture of meta\.pictures\).*pngBytes\(picture\.sign\.signature_data_url\)/s);
 });
 
 test('signoff tables are private service-only records',()=>{
