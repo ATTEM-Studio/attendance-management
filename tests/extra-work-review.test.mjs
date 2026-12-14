@@ -72,5 +72,5 @@ test('extra-work review metadata is constrained in the database',()=>{
 });
 
 test('PWA cache is bumped for the new extra-work flow',()=>{
-  assert.match(build,/attendance-management-v28-hardening-v6/);
+  assert.match(build,/attendance-management-v28-hardening-v7/);
 });
