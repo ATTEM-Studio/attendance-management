@@ -193,17 +193,38 @@ function enhanceAdminMonthlySignoff(){
   actions.insertBefore(button,excel||null);
   button.onclick=()=>openAdminMonthlySignoff(adminWorkMonth);
 }
+function unsignedExcelWarningText(status){
+  const employees=status?.employees||[];
+  const unsigned=employees.filter(row=>!row.valid);
+  const missing=unsigned.filter(row=>!row.signed).length;
+  const stale=unsigned.filter(row=>row.signed).length;
+  const parts=[];
+  if(missing)parts.push('미서명 '+missing+'명');
+  if(stale)parts.push('재확인 필요 '+stale+'명');
+  if(!status?.adminValid)parts.push('관리자 서명 미완료');
+  return parts.join(' · ')||'서명 미완료';
+}
+function openUnsignedExcelWarning(target,status){
+  return new Promise((resolve)=>{
+    const detail=unsignedExcelWarningText(status);
+    openSheet('<div class="sheet-heading"><div><span class="sheet-kicker">Excel 다운로드</span><h2>서명이 아직 완료되지 않았습니다.</h2><p>'+esc(detail)+'</p></div></div><div class="sheet-notice">서명 없이도 Excel을 내려받을 수 있습니다. 미완료 서명란은 빈칸으로 출력되므로 인쇄 후 수기로 서명할 수 있습니다.</div><div class="sheet-actions"><button class="action-button secondary-action" id="cancelUnsignedExcel"><span>취소</span></button><button class="action-button primary-action" id="continueUnsignedExcel"><span>서명 없이 다운로드</span></button></div>',{size:'compact'});
+    document.querySelector('#cancelUnsignedExcel').onclick=()=>{dismissLayer(document.querySelector('.sheet-backdrop'));resolve(false);};
+    document.querySelector('#continueUnsignedExcel').onclick=()=>{dismissLayer(document.querySelector('.sheet-backdrop'));resolve(true);};
+  });
+}
 const baseExportExcelForSignoff=exportExcel;
 exportExcel=async function(){
   const target=typeof adminWorkMonth!=='undefined'?adminWorkMonth:month;
   try{
     const status=await getSignoffStatus(target,{force:true});
     if(!status.allEmployeesValid||!status.adminValid){
-      toastMsg('월말 서명을 완료한 뒤 Excel을 출력할 수 있습니다.');
-      await openAdminMonthlySignoff(target);
-      return;
+      const proceed=await openUnsignedExcelWarning(target,status);
+      if(!proceed)return;
     }
-  }catch(error){toastMsg(error.message);return;}
+  }catch(error){
+    const proceed=window.confirm('서명 상태를 확인하지 못했습니다. 그래도 Excel을 다운로드할까요?');
+    if(!proceed)return;
+  }
   return baseExportExcelForSignoff();
 };
 

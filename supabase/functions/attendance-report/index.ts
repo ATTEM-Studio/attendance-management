@@ -43,6 +43,7 @@ const settlementMinutes=(attendance:any,schedule:any)=>{
 const sheet=(rows:string[],merges:string[],widths:number[],freeze:number,dim:string,drawing=false)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="${dim}"/><sheetViews><sheetView workbookViewId="0">${freeze?`<pane ySplit="${freeze-1}" topLeftCell="A${freeze}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells>`:''}${drawing?'<drawing r:id="rId1"/>':''}<pageMargins left="0.22" right="0.22" top="0.35" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L근태관리 보고서&amp;C페이지 &amp;P / &amp;N&amp;R시스템 출력</oddFooter></headerFooter></worksheet>`;
 
 const pngBytes=(dataUrl:string)=>{const raw=String(dataUrl||'').replace(/^data:image\/png;base64,/,'');const bin=atob(raw);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
+const BLANK_SIGNATURE_DATA_URL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL4WQAAAABJRU5ErkJggg==';
 const drawing=(employeeRel='rId1',adminRel='rId2')=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="근로자 서명"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${employeeRel}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="관리자 서명"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${adminRel}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`;
 const drawingRels=(employeeImage:string,adminImage:string)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${employeeImage}"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${adminImage}"/></Relationships>`;
 
@@ -134,20 +135,18 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
     names.push(name);
     const er=rec.filter(x=>x.employee_id===e.id);
     const aa=att.filter(a=>a.employee_id===e.id);
-    const employeeSign=signaturePack.employee.get(e.id);
-    const adminSign=signaturePack.admin;
+    const employeeSign=signaturePack.employee.get(e.id)||{signature_data_url:BLANK_SIGNATURE_DATA_URL};
+    const adminSign=signaturePack.admin||{signature_data_url:BLANK_SIGNATURE_DATA_URL};
     const totalBreak=er.reduce((n,x)=>n+(x.attendance?.clock_in?reportBreakMinutes(x.attendance,x.schedule):0),0);
     const actualTotal=er.reduce((n,x)=>n+actualMinutes(x.attendance,x.schedule),0);
     const settlementTotal=er.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0);
-    const staffDate=employeeSign?.signed_at?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul'}).format(new Date(employeeSign.signed_at)):'';
-    const adminDate=adminSign?.signed_at?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul'}).format(new Date(adminSign.signed_at)):'';
     rows=[
       rw(1,[sc(1,1,`${e.name} 개인 근태관리 기록 보고서`,1)],30),
       rw(2,[sc(2,1,'휴게시간 제외 기준 · 기본근무 휴게 60분 · 추가근무 입력 휴게 적용',2)]),
       rw(3,[sc(3,1,'사업장',3),sc(3,2,store,4),sc(3,4,'직원',3),sc(3,5,e.name,4),sc(3,7,'직급',3),sc(3,8,e.position,4),sc(3,10,'근로자 서명',3),sc(3,12,'관리자 서명',3)],22),
       rw(4,[sc(4,1,'대상기간',3),sc(4,2,month,4),sc(4,10,'',8),sc(4,11,'',8),sc(4,12,'',8),sc(4,13,'',8)],28),
       rw(5,[sc(5,10,'',8),sc(5,11,'',8),sc(5,12,'',8),sc(5,13,'',8)],28),
-      rw(6,[sc(6,10,staffDate?`서명일 ${staffDate}`:'',2),sc(6,12,adminDate?`서명일 ${adminDate}`:'',2)]),
+      rw(6,[]),
       rw(7,[sc(7,1,'근무일',5),nc(7,2,workDays(aa),6),sc(7,3,'근무구간',5),nc(7,4,aa.filter(a=>a.clock_in).length,6),sc(7,5,'휴게시간',5),sc(7,6,fm(totalBreak),6),sc(7,7,'정산 근무',5),sc(7,8,fm(settlementTotal),6),sc(7,9,'실제 기록',5),sc(7,10,fm(actualTotal),6),sc(7,11,'지각',5),nc(7,12,aa.filter(a=>a.late_minutes>0).length,6)]),
       rw(9,['날짜','요일','근무 구분','할당 근무','휴게시간','실제 출근','실제 퇴근','실제 시간','정산 시간','지각','조퇴','연장','비고'].map((v,i)=>sc(9,i+1,v,7)),24)
     ];
@@ -170,7 +169,7 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
       r++;
     }
     rows.push(rw(r,[sc(r,1,'월 합계',10),sc(r,5,fm(totalBreak),10),sc(r,8,fm(actualTotal),10),sc(r,9,fm(settlementTotal),10),sc(r,10,String(aa.reduce((n,a)=>n+(a.late_minutes||0),0)),10),sc(r,11,String(aa.reduce((n,a)=>n+(a.early_leave_minutes||0),0)),10),sc(r,12,fm(aa.reduce((n,a)=>n+(a.overtime_minutes||0),0)),10)]));
-    const merges=['A1:M1','A2:I2','J3:K3','L3:M3','J6:K6','L6:M6',`A${r}:D${r}`];
+    const merges=['A1:M1','A2:I2','J3:K3','L3:M3',`A${r}:D${r}`];
     const sheetIndex=sheets.length+1;
     const drawingIndex=personalNo;
     const employeeImage=`signature-employee-${personalNo}.png`;
@@ -229,39 +228,42 @@ function employeeSnapshotHash(employeeId:string,schedules:any[],extraSchedules:a
   };
   return sha(JSON.stringify(payload));
 }
-async function validateMonthlySignatures(month:string,schedules:any[],extraSchedules:any[],attendance:any[]){
+async function collectMonthlySignatures(month:string,schedules:any[],extraSchedules:any[],attendance:any[]){
   const employeeIds=[...new Set([...schedules,...extraSchedules,...attendance].map((r:any)=>r.employee_id).filter(Boolean))].sort();
-  if(!employeeIds.length)return{error:'해당 월에 서명할 근태 기록이 없습니다.',status:409};
+  if(!employeeIds.length)return{employee:new Map(),admin:null};
   const[{data:employeeSigns,error:e1},{data:adminSign,error:e2}]=await Promise.all([
     db.from('monthly_employee_signoffs').select('*').eq('month_key',month).in('employee_id',employeeIds),
     db.from('monthly_admin_signoffs').select('*').eq('month_key',month).maybeSingle(),
   ]);
   if(e1||e2)throw e1||e2;
-  const signMap=new Map((employeeSigns||[]).map((row:any)=>[row.employee_id,row]));
+  const storedMap=new Map((employeeSigns||[]).map((row:any)=>[row.employee_id,row]));
+  const validMap=new Map<string,any>();
   const employeeSignoffs:any[]=[];
   for(const employeeId of employeeIds){
-    const record=signMap.get(employeeId);
-    if(!record)return{error:'모든 근로자의 월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다.',status:409};
+    const record:any=storedMap.get(employeeId)||null;
     const snapshotHash=await employeeSnapshotHash(employeeId,schedules,extraSchedules,attendance);
-    if(record.snapshot_hash!==snapshotHash)return{error:'근태 기록 수정 후 재서명이 필요한 근로자가 있습니다. 월말 확인을 다시 완료해 주세요.',status:409};
-    employeeSignoffs.push({employee_id:employeeId,valid:true,snapshot_hash:record.snapshot_hash,signed_at:record.signed_at});
+    const valid=Boolean(record&&record.snapshot_hash===snapshotHash);
+    if(valid)validMap.set(employeeId,record);
+    employeeSignoffs.push({employee_id:employeeId,valid,snapshot_hash:record?.snapshot_hash||'',signed_at:record?.signed_at||''});
   }
-  if(!adminSign)return{error:'관리자 월 마감 서명을 완료한 뒤 Excel을 출력할 수 있습니다.',status:409};
-  const adminPayload={
-    schedules:stableRows(schedules,EMPLOYEE_SCHEDULE_KEYS),
-    extraSchedules:stableRows(extraSchedules,EMPLOYEE_SCHEDULE_KEYS),
-    attendance:stableRows(attendance,ADMIN_ATTENDANCE_KEYS),
-    employeeSignoffs,
-  };
-  const adminHash=await sha(JSON.stringify(adminPayload));
-  if(adminSign.snapshot_hash!==adminHash)return{error:'근태 기록 또는 근로자 서명이 변경되어 관리자 재서명이 필요합니다.',status:409};
-  return{employee:signMap,admin:adminSign};
+  let validAdmin:any=null;
+  if(adminSign){
+    const adminPayload={
+      schedules:stableRows(schedules,EMPLOYEE_SCHEDULE_KEYS),
+      extraSchedules:stableRows(extraSchedules,EMPLOYEE_SCHEDULE_KEYS),
+      attendance:stableRows(attendance,ADMIN_ATTENDANCE_KEYS),
+      employeeSignoffs,
+    };
+    const adminHash=await sha(JSON.stringify(adminPayload));
+    if(adminSign.snapshot_hash===adminHash)validAdmin=adminSign;
+  }
+  return{employee:validMap,admin:validAdmin};
 }
 
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:H});
   const u=new URL(req.url);
-  if(u.searchParams.get('health')==='1')return js({ok:true,service:'attendance-report',version:4});
+  if(u.searchParams.get('health')==='1')return js({ok:true,service:'attendance-report',version:5});
   if(req.method!=='GET')return js({error:'허용되지 않은 요청입니다.'},405);
   try{
     if(!await admin(req))return js({error:'관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.'},401);
@@ -279,8 +281,7 @@ Deno.serve(async req=>{
       db.from('attendance').select('id,employee_id,work_date,session_no,session_type,clock_in,clock_out,break_minutes,work_minutes,late_minutes,early_leave_minutes,overtime_minutes,extra_reason_category,extra_reason_detail,extra_review_status,updated_at').gte('work_date',lo).lt('work_date',hi).order('work_date').order('session_no'),
     ]);
     if(e1||e2||e3||e4)return js({error:'보고서 데이터를 불러오지 못했습니다.'},500);
-    const signatures=await validateMonthlySignatures(month,sched||[],extraSched||[],att||[]);
-    if('error' in signatures)return js({error:signatures.error},signatures.status);
+    const signatures=await collectMonthlySignatures(month,sched||[],extraSched||[],att||[]);
     const store=set?.value||'근태관리 사업장';
     const bytes=build(store,month,emps||[],sched||[],att||[],signatures as {employee:Map<string,any>,admin:any});
     const name=`${store}_근태관리보고서_${month}.xlsx`;

@@ -48,14 +48,15 @@ test('demo Excel generator is stateless and does not create a database client',(
   assert.match(report,/build\(store,month,employees,schedules,attendance/);
 });
 
-test('demo Excel generator requires both employee and admin handwritten signatures',()=>{
-  assert.match(report,/모든 체험 근로자 서명이 필요합니다/);
-  assert.match(report,/관리자 체험 서명을 확인해 주세요/);
+test('demo Excel generator accepts unsigned exports and leaves missing signatures blank',()=>{
+  assert.match(report,/BLANK_SIGNATURE_DATA_URL/);
   assert.match(report,/signature_data_url/);
+  assert.doesNotMatch(report,/모든 체험 근로자 서명이 필요합니다/);
+  assert.doesNotMatch(report,/관리자 체험 서명을 확인해 주세요/);
 });
 
 test('build ships demo assets and refreshes installed PWA cache',()=>{
   assert.match(build,/demo-mode\.js/);
   assert.match(build,/styles-demo-mode\.css/);
-  assert.match(build,/attendance-management-v28-hardening-v10/);
+  assert.match(build,/attendance-management-v28-hardening-v11/);
 });

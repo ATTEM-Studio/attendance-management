@@ -52,7 +52,7 @@ test('community script loads before boot without requiring closeInternalViewForB
 test('build ships community before boot and refreshes PWA cache',()=>{
   assert.match(build,/community\.js/);
   assert.match(build,/styles-community\.css/);
-  assert.match(build,/attendance-management-v28-hardening-v10/);
+  assert.match(build,/attendance-management-v28-hardening-v11/);
   const communityInsert=build.indexOf("if (!index.includes('/community.js'))");
   const writeIndex=build.indexOf("await writeOut('index.html', index)");
   assert.ok(communityInsert>=0&&writeIndex>communityInsert);
