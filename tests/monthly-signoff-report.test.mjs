@@ -29,6 +29,11 @@ test('record changes invalidate staff signoff and staff re-sign invalidates admi
   assert.match(edge,/employeeSignoffs:signoffs/);
 });
 
+test('month-end review does not subtract extra-work break twice',()=>{
+  assert.match(ui,/if\(row\.attendance\.sessionType==='extra'\)return stored/);
+  assert.match(edge,/if\(r\.session_type==='extra'\)return n\+Math\.max\(0,Number\(r\.break_minutes\|\|0\)\)/);
+});
+
 test('admin can sign only after all relevant employees have valid signoffs',()=>{
   assert.match(edge,/snap\.signoffs\.some\(\(r:any\)=>!r\.valid\)/);
   assert.match(edge,/모든 근로자의 월말 확인 서명이 완료된 뒤 관리자 서명을 진행해 주세요/);
