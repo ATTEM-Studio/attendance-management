@@ -93,20 +93,57 @@ function adminAttendanceTabMarkup(date, staff) {
 function openAdminAttendanceConfirm(employeeId, action) {
   const employee = employeeById(employeeId);
   if (!employee) return;
+  const daily = dailyAttendanceSummary(employeeId, kstDate());
+  const openExtra = action === 'clock_out' && daily.open?.sessionType === 'extra' ? daily.open : null;
+
+  if (action === 'start_extra') {
+    openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">관리자 추가 근무</span><h2>${esc(employee.name)}님의 추가 근무 사유를 입력해 주세요.</h2><p>관리자 대신 처리하더라도 사유가 저장되어야 추가 근무를 시작할 수 있습니다.</p></div></div>${extraWorkReasonSelect()}${field({ id:'adminExtraReasonDetail', label:'상세 내용', textarea:true, placeholder:'예: 대타 요청으로 마감까지 추가 근무' })}<div class="sheet-notice">추가 근무 기록은 별도 검토 탭에서 사유와 실제 시간을 다시 확인할 수 있습니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button primary-action" id="confirmAdminAttendance"><span>사유 확인 후 시작</span></button></div>`, { size:'compact extra-work-start-sheet' });
+    document.querySelector('#confirmAdminAttendance').onclick = () => {
+      clearFieldErrors(document.querySelector('.glass-sheet'));
+      const category = document.querySelector('#extraReasonCategory')?.value || '';
+      const detail = document.querySelector('#adminExtraReasonDetail')?.value.trim() || '';
+      if (!category) return showFieldError('extraReasonCategory', '추가 근무 사유를 선택해 주세요.');
+      if (detail.length < 2) return showFieldError('adminExtraReasonDetail', '상세 내용을 2자 이상 입력해 주세요.');
+      runAdminAttendanceAction(employeeId, action, { extraReasonCategory:category, extraReasonDetail:detail });
+    };
+    return;
+  }
+
+  if (openExtra) {
+    const reason = openExtra.extraReasonDetail ? `${extraWorkReasonLabel(openExtra.extraReasonCategory)} · ${openExtra.extraReasonDetail}` : extraWorkReasonLabel(openExtra.extraReasonCategory);
+    openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">관리자 추가 근무 퇴근</span><h2>${esc(employee.name)}님의 휴게시간을 확인해 주세요.</h2><p>휴게시간을 제외한 실제 추가 근무시간으로 저장됩니다.</p></div></div><div class="extra-work-reason-summary"><span>추가 근무 사유</span><b>${esc(reason)}</b><small>${fmtTime(openExtra.clockIn)} 시작</small></div><div class="extra-break-quick">${[0,30,60].map((minutes) => `<button type="button" data-extra-break="${minutes}">${minutes}분</button>`).join('')}</div><label class="extra-work-field"><span>휴게시간(분) <b>필수</b></span><input id="adminExtraBreakMinutes" type="number" min="0" max="720" step="1" inputmode="numeric" placeholder="예: 30"></label><div class="sheet-notice">휴게가 없었으면 0분을 입력해야 합니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button destructive-action" id="confirmAdminAttendance"><span>휴게시간 확인 후 퇴근</span></button></div>`, { size:'compact extra-work-clockout-sheet' });
+    document.querySelectorAll('[data-extra-break]').forEach((button) => {
+      button.onclick = () => {
+        document.querySelectorAll('[data-extra-break]').forEach((row) => row.classList.toggle('is-active', row === button));
+        const input = document.querySelector('#adminExtraBreakMinutes');
+        if (input) input.value = button.dataset.extraBreak;
+      };
+    });
+    document.querySelector('#confirmAdminAttendance').onclick = () => {
+      clearFieldErrors(document.querySelector('.glass-sheet'));
+      const raw = document.querySelector('#adminExtraBreakMinutes')?.value;
+      if (raw === '' || raw === undefined) return showFieldError('adminExtraBreakMinutes', '휴게시간을 입력해 주세요. 휴게가 없으면 0을 입력하세요.');
+      const minutes = Number(raw);
+      if (!Number.isInteger(minutes) || minutes < 0 || minutes > 720) return showFieldError('adminExtraBreakMinutes', '휴게시간을 분 단위로 정확히 입력해 주세요.');
+      runAdminAttendanceAction(employeeId, action, { breakMinutes:minutes });
+    };
+    return;
+  }
+
   const labels = {
     clock_in: ['출근 처리', '출근'],
     clock_out: ['퇴근 처리', '퇴근'],
-    start_extra: ['추가 근무 시작', '추가 근무'],
   };
   const [title, noun] = labels[action] || labels.clock_in;
   openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">관리자 처리</span><h2>${esc(employee.name)}님을 ${title}할까요?</h2><p>확인 버튼을 누르는 현재 시각으로 ${noun} 기록이 저장됩니다.</p></div></div><div class="sheet-notice">직원이 직접 입력한 기록과 구분되도록 관리자 처리 이력이 서버에 남습니다.</div><div class="sheet-actions"><button class="action-button secondary-action" data-close><span>취소</span></button><button class="action-button ${action === 'clock_out' ? 'destructive-action' : 'primary-action'}" id="confirmAdminAttendance"><span>${title}</span></button></div>`, { size:'compact' });
   document.querySelector('#confirmAdminAttendance').onclick = () => runAdminAttendanceAction(employeeId, action);
 }
-async function runAdminAttendanceAction(employeeId, action, checklistOverrideReason = '') {
+async function runAdminAttendanceAction(employeeId, action, options = {}) {
+  const normalized = typeof options === 'string' ? { checklistOverrideReason:options } : (options || {});
   const button = document.querySelector('#confirmAdminAttendance') || document.querySelector('#confirmAdminChecklistOverride');
   setPending(button, true, '처리 중');
   try {
-    await api.adminAttendance(session.token, employeeId, action, checklistOverrideReason);
+    await api.adminAttendance(session.token, employeeId, action, normalized);
     await load(currentMonth());
     adminHomeTab = 'attendance';
     dismissLayer(document.querySelector('.sheet-backdrop'));
@@ -116,14 +153,14 @@ async function runAdminAttendanceAction(employeeId, action, checklistOverrideRea
   } catch (e) {
     if (action === 'clock_out' && e.data?.requiresChecklistOverride) {
       dismissLayer(document.querySelector('.sheet-backdrop'));
-      setTimeout(() => openAdminChecklistOverride(employeeId, e.data?.pendingItems || []), 170);
+      setTimeout(() => openAdminChecklistOverride(employeeId, e.data?.pendingItems || [], normalized), 170);
       return;
     }
     toastMsg(e.message);
   } finally { if (button?.isConnected) setPending(button, false); }
 }
 
-function openAdminChecklistOverride(employeeId, pendingItems = []) {
+function openAdminChecklistOverride(employeeId, pendingItems = [], attendanceOptions = {}) {
   const employee = employeeById(employeeId);
   if (!employee) return;
   const items = pendingItems.map((item) => `<li><span>${esc(checklistShiftLabel(item.shiftType))}</span><b>${esc(item.title)}</b></li>`).join('');
@@ -132,7 +169,7 @@ function openAdminChecklistOverride(employeeId, pendingItems = []) {
     clearFieldErrors(document.querySelector('.glass-sheet'));
     const reason = document.querySelector('#adminChecklistOverrideReason').value.trim();
     if (!reason) return showFieldError('adminChecklistOverrideReason', '미완료 사유를 입력해 주세요.');
-    await runAdminAttendanceAction(employeeId, 'clock_out', reason);
+    await runAdminAttendanceAction(employeeId, 'clock_out', { ...attendanceOptions, checklistOverrideReason:reason });
   };
 }
 
