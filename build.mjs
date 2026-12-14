@@ -98,6 +98,9 @@ if (!index.includes('/styles-community.css')) {
 if (!index.includes('/styles-monthly-signoff.css')) {
   index = index.replace('</head>', '<link rel="stylesheet" href="/styles-monthly-signoff.css"></head>');
 }
+if (!index.includes('/styles-demo-mode.css')) {
+  index = index.replace('</head>', '<link rel="stylesheet" href="/styles-demo-mode.css"></head>');
+}
 if (!index.includes('/styles-schedule-import.css')) {
   index = index.replace('</head>', '<link rel="stylesheet" href="/styles-schedule-import.css"></head>');
 }
@@ -133,6 +136,9 @@ if (!index.includes('/community.js')) {
 }
 if (!index.includes('/monthly-signoff.js')) {
   index = index.replace('<script src="/boot.js"></script>', '<script src="/monthly-signoff.js"></script><script src="/boot.js"></script>');
+}
+if (!index.includes('/demo-mode.js')) {
+  index = index.replace('<script src="/boot.js"></script>', '<script src="/demo-mode.js"></script><script src="/boot.js"></script>');
 }
 for (const script of ['/vendor/xlsx.full.min.js','/schedule-import-core.js','/schedule-import.js']) {
   if (!index.includes(script)) index = index.replace('<script src="/boot.js"></script>', `<script src="${script}"></script><script src="/boot.js"></script>`);
@@ -170,6 +176,8 @@ await writeOut('community.js', await readFile(new URL('./community.js', import.m
 await writeOut('styles-community.css', await readFile(new URL('./styles-community.css', import.meta.url), 'utf8'));
 await writeOut('monthly-signoff.js', await readFile(new URL('./monthly-signoff.js', import.meta.url), 'utf8'));
 await writeOut('styles-monthly-signoff.css', await readFile(new URL('./styles-monthly-signoff.css', import.meta.url), 'utf8'));
+await writeOut('demo-mode.js', await readFile(new URL('./demo-mode.js', import.meta.url), 'utf8'));
+await writeOut('styles-demo-mode.css', await readFile(new URL('./styles-demo-mode.css', import.meta.url), 'utf8'));
 await writeOut('schedule-import-core.js', await readFile(new URL('./schedule-import-core.js', import.meta.url), 'utf8'));
 await writeOut('schedule-import.js', await readFile(new URL('./schedule-import.js', import.meta.url), 'utf8'));
 await writeOut('styles-schedule-import.css', await readFile(new URL('./styles-schedule-import.css', import.meta.url), 'utf8'));
@@ -196,6 +204,8 @@ const shell = [
   '/styles-community.css',
   '/monthly-signoff.js',
   '/styles-monthly-signoff.css',
+  '/demo-mode.js',
+  '/styles-demo-mode.css',
   '/vendor/xlsx.full.min.js',
   '/schedule-import-core.js',
   '/schedule-import.js',
@@ -203,7 +213,7 @@ const shell = [
   '/admin-stale-attendance.js',
   '/styles-stale-attendance.css',
 ];
-const sw = `const CACHE='attendance-management-v28-hardening-v9';const SHELL=${JSON.stringify(shell)};self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(u.origin!==location.origin)return;e.respondWith(fetch(e.request).then(r=>{const x=r.clone();caches.open(CACHE).then(c=>c.put(e.request,x));return r}).catch(()=>caches.match(e.request)))})\n`;
+const sw = `const CACHE='attendance-management-v28-hardening-v10';const SHELL=${JSON.stringify(shell)};self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(u.origin!==location.origin)return;e.respondWith(fetch(e.request).then(r=>{const x=r.clone();caches.open(CACHE).then(c=>c.put(e.request,x));return r}).catch(()=>caches.match(e.request)))})\n`;
 await writeOut('sw.js', sw);
 
 console.log('Built generic Attendance Management v28 hardening build into dist/');
