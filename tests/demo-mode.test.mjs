@@ -48,8 +48,9 @@ test('demo Excel generator is stateless and does not create a database client',(
   assert.match(report,/build\(store,month,employees,schedules,attendance/);
 });
 
-test('demo Excel generator accepts unsigned exports and leaves missing signatures blank',()=>{
-  assert.match(report,/BLANK_SIGNATURE_DATA_URL/);
+test('demo Excel generator accepts unsigned exports without generating fake signature drawings',()=>{
+  assert.doesNotMatch(report,/BLANK_SIGNATURE_DATA_URL/);
+  assert.match(report,/const hasDrawing=pictures\.length>0/);
   assert.match(report,/signature_data_url/);
   assert.doesNotMatch(report,/모든 체험 근로자 서명이 필요합니다/);
   assert.doesNotMatch(report,/관리자 체험 서명을 확인해 주세요/);
