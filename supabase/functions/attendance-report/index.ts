@@ -209,6 +209,10 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
 const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
 const hex=(a:ArrayBuffer)=>[...new Uint8Array(a)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const sha=(v:string)=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)).then(hex);
+const stableRows=(rows:any[],keys:string[])=>rows.map((row:any)=>Object.fromEntries(keys.map((key)=>[key,row?.[key]??null]))).sort((a:any,b:any)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+const EMPLOYEE_SCHEDULE_KEYS=['employee_id','work_date','scheduled_start','scheduled_end','shift_type'];
+const EMPLOYEE_ATTENDANCE_KEYS=['id','employee_id','work_date','session_no','session_type','clock_in','clock_out','break_minutes','work_minutes','late_minutes','early_leave_minutes','overtime_minutes','extra_reason_category','extra_reason_detail','extra_review_status','updated_at'];
+const ADMIN_ATTENDANCE_KEYS=['id','employee_id','work_date','session_no','session_type','clock_in','clock_out','break_minutes','work_minutes','late_minutes','early_leave_minutes','overtime_minutes','extra_review_status','updated_at'];
 async function admin(req:Request){
   const h=req.headers.get('authorization')||'';
   if(!h.startsWith('Bearer '))return null;
@@ -217,11 +221,47 @@ async function admin(req:Request){
   return data;
 }
 const js=(b:any,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...H,'Content-Type':'application/json; charset=utf-8'}});
+function employeeSnapshotHash(employeeId:string,schedules:any[],extraSchedules:any[],attendance:any[]){
+  const payload={
+    schedules:stableRows(schedules.filter(r=>r.employee_id===employeeId),EMPLOYEE_SCHEDULE_KEYS),
+    extraSchedules:stableRows(extraSchedules.filter(r=>r.employee_id===employeeId),EMPLOYEE_SCHEDULE_KEYS),
+    attendance:stableRows(attendance.filter(r=>r.employee_id===employeeId),EMPLOYEE_ATTENDANCE_KEYS),
+  };
+  return sha(JSON.stringify(payload));
+}
+async function validateMonthlySignatures(month:string,schedules:any[],extraSchedules:any[],attendance:any[]){
+  const employeeIds=[...new Set([...schedules,...extraSchedules,...attendance].map((r:any)=>r.employee_id).filter(Boolean))].sort();
+  if(!employeeIds.length)return{error:'해당 월에 서명할 근태 기록이 없습니다.',status:409};
+  const[{data:employeeSigns,error:e1},{data:adminSign,error:e2}]=await Promise.all([
+    db.from('monthly_employee_signoffs').select('*').eq('month_key',month).in('employee_id',employeeIds),
+    db.from('monthly_admin_signoffs').select('*').eq('month_key',month).maybeSingle(),
+  ]);
+  if(e1||e2)throw e1||e2;
+  const signMap=new Map((employeeSigns||[]).map((row:any)=>[row.employee_id,row]));
+  const employeeSignoffs:any[]=[];
+  for(const employeeId of employeeIds){
+    const record=signMap.get(employeeId);
+    if(!record)return{error:'모든 근로자의 월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다.',status:409};
+    const snapshotHash=await employeeSnapshotHash(employeeId,schedules,extraSchedules,attendance);
+    if(record.snapshot_hash!==snapshotHash)return{error:'근태 기록 수정 후 재서명이 필요한 근로자가 있습니다. 월말 확인을 다시 완료해 주세요.',status:409};
+    employeeSignoffs.push({employee_id:employeeId,valid:true,snapshot_hash:record.snapshot_hash,signed_at:record.signed_at});
+  }
+  if(!adminSign)return{error:'관리자 월 마감 서명을 완료한 뒤 Excel을 출력할 수 있습니다.',status:409};
+  const adminPayload={
+    schedules:stableRows(schedules,EMPLOYEE_SCHEDULE_KEYS),
+    extraSchedules:stableRows(extraSchedules,EMPLOYEE_SCHEDULE_KEYS),
+    attendance:stableRows(attendance,ADMIN_ATTENDANCE_KEYS),
+    employeeSignoffs,
+  };
+  const adminHash=await sha(JSON.stringify(adminPayload));
+  if(adminSign.snapshot_hash!==adminHash)return{error:'근태 기록 또는 근로자 서명이 변경되어 관리자 재서명이 필요합니다.',status:409};
+  return{employee:signMap,admin:adminSign};
+}
 
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:H});
   const u=new URL(req.url);
-  if(u.searchParams.get('health')==='1')return js({ok:true,service:'attendance-report',version:3});
+  if(u.searchParams.get('health')==='1')return js({ok:true,service:'attendance-report',version:4});
   if(req.method!=='GET')return js({error:'허용되지 않은 요청입니다.'},405);
   try{
     if(!await admin(req))return js({error:'관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.'},401);
@@ -231,15 +271,18 @@ Deno.serve(async req=>{
     const lo=`${month}-01`;
     const d=new Date(Date.UTC(y,m,1));
     const hi=`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-01`;
-    const[{data:set},{data:emps,error:e1},{data:sched,error:e2},{data:att,error:e3}]=await Promise.all([
+    const[{data:set},{data:emps,error:e1},{data:sched,error:e2},{data:extraSched,error:e3},{data:att,error:e4}]=await Promise.all([
       db.from('app_settings').select('value').eq('key','store_name').single(),
       db.from('employees').select('id,name,position,active').order('name'),
-      db.from('schedules').select('employee_id,work_date,scheduled_start,scheduled_end').gte('work_date',lo).lt('work_date',hi).order('work_date'),
-      db.from('attendance').select('employee_id,work_date,session_no,session_type,clock_in,clock_out,work_minutes,late_minutes,early_leave_minutes,overtime_minutes').gte('work_date',lo).lt('work_date',hi).order('work_date').order('session_no'),
+      db.from('schedules').select('employee_id,work_date,scheduled_start,scheduled_end,shift_type').gte('work_date',lo).lt('work_date',hi).order('work_date'),
+      db.from('extra_schedules').select('employee_id,work_date,scheduled_start,scheduled_end,shift_type').gte('work_date',lo).lt('work_date',hi).order('work_date'),
+      db.from('attendance').select('id,employee_id,work_date,session_no,session_type,clock_in,clock_out,break_minutes,work_minutes,late_minutes,early_leave_minutes,overtime_minutes,extra_reason_category,extra_reason_detail,extra_review_status,updated_at').gte('work_date',lo).lt('work_date',hi).order('work_date').order('session_no'),
     ]);
-    if(e1||e2||e3)return js({error:'보고서 데이터를 불러오지 못했습니다.'},500);
+    if(e1||e2||e3||e4)return js({error:'보고서 데이터를 불러오지 못했습니다.'},500);
+    const signatures=await validateMonthlySignatures(month,sched||[],extraSched||[],att||[]);
+    if('error' in signatures)return js({error:signatures.error},signatures.status);
     const store=set?.value||'근태관리 사업장';
-    const bytes=build(store,month,emps||[],sched||[],att||[]);
+    const bytes=build(store,month,emps||[],sched||[],att||[],signatures as {employee:Map<string,any>,admin:any});
     const name=`${store}_근태관리보고서_${month}.xlsx`;
     return new Response(bytes,{headers:{...H,'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`,'Cache-Control':'no-store'}});
   }catch(e){
