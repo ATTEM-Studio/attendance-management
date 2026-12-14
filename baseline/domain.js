@@ -36,11 +36,11 @@ function attendanceHero(attendance, schedule, today = kstDate()) {
   const shift = schedule ? `${schedule.scheduledStart} — ${schedule.scheduledEnd}` : '근무시간 미등록';
   if (state.key === 'before') return {
     state: state.key,
-    eyebrow: '출근 전',
-    title: schedule ? `${schedule.scheduledStart} 출근 예정` : '오늘 근무를 시작해볼까요?',
-    subtitle: shift,
-    primaryAction: 'clock_in',
-    primaryLabel: '출근하기',
+    eyebrow: schedule ? '출근 전' : '근무 일정 없음',
+    title: schedule ? `${schedule.scheduledStart} 출근 예정` : '오늘은 추가 근무로 시작해요',
+    subtitle: schedule ? shift : '사유를 입력한 뒤 추가 근무를 시작합니다.',
+    primaryAction: schedule ? 'clock_in' : 'start_extra',
+    primaryLabel: schedule ? '출근하기' : '추가 근무 시작',
     secondaryAction: null,
     completed: false,
   };
