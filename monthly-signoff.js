@@ -62,8 +62,9 @@ function signoffBreakMinutes(row){
 }
 function signoffNetMinutes(row){
   if(!row?.attendance?.clockIn)return 0;
-  const gross=Math.max(0,Number(row.attendance.workMinutes||0));
-  return Math.max(0,gross-Number(signoffBreakMinutes(row)||0));
+  const stored=Math.max(0,Number(row.attendance.workMinutes||0));
+  if(row.attendance.sessionType==='extra')return stored;
+  return Math.max(0,stored-Number(signoffBreakMinutes(row)||0));
 }
 function signoffReviewTable(data,employeeId){
   const rows=signoffAttendanceRows(data,employeeId);
