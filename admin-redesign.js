@@ -2,6 +2,7 @@
 const ADMIN_SECTIONS = [
   { key:'today', label:'오늘', icon:'home' },
   { key:'work', label:'근무', icon:'calendar' },
+  { key:'extra', label:'추가근무', icon:'clock' },
   { key:'operations', label:'운영', icon:'task' },
 ];
 
@@ -12,6 +13,8 @@ let adminWorkSelectedDate = kstDate();
 let adminTodayFilter = 'all';
 let adminAttendanceFilter = 'all';
 let adminAttendanceEmployee = '';
+let adminExtraFilter = 'pending';
+let adminExtraEmployee = '';
 
 function adminSectionMeta() {
   return ADMIN_SECTIONS.find((item) => item.key === adminSection) || ADMIN_SECTIONS[0];
@@ -212,6 +215,78 @@ function bindAdminWork() {
   document.querySelector('#exportExcel')?.addEventListener('click', exportExcel);
 }
 
+function adminExtraReviewLabel(status) {
+  return ({ pending:'검토 대기', approved:'인정', rejected:'반려', legacy:'기존 기록' })[status] || '검토 대기';
+}
+function adminExtraReviewTone(status) {
+  return ({ pending:'is-pending', approved:'is-approved', rejected:'is-rejected', legacy:'is-legacy' })[status] || 'is-pending';
+}
+function adminExtraWorkCard(row) {
+  const employee = employeeById(row.employeeId);
+  const reasonLabel = typeof extraWorkReasonLabel === 'function' ? extraWorkReasonLabel(row.extraReasonCategory) : (row.extraReasonCategory || '사유 없음');
+  const status = row.extraReviewStatus || 'pending';
+  const time = `${fmtTime(row.clockIn)}–${fmtTime(row.clockOut)}`;
+  const breakText = row.clockOut ? `휴게 ${Number(row.breakMinutes || 0)}분` : '근무 중';
+  return `<button class="admin-extra-card" data-extra-review="${esc(row.id)}"><div class="admin-extra-card-head"><span class="admin-extra-status ${adminExtraReviewTone(status)}">${esc(adminExtraReviewLabel(status))}</span><span>${esc(row.workDate)}</span></div><div class="admin-extra-card-main"><div><b>${esc(employee?.name || '직원')}</b><strong>${esc(reasonLabel)}</strong><p>${esc(row.extraReasonDetail || (status === 'legacy' ? '이 기능 적용 전 추가근무 기록' : '상세 사유 없음'))}</p></div><div class="admin-extra-time"><b>${esc(time)}</b><span>${esc(breakText)}</span><small>${row.clockOut ? esc(formatMinutes(row.workMinutes || 0)) : '진행 중'}</small></div></div></button>`;
+}
+function adminExtraWorkView() {
+  const all = (state.attendance || []).filter((row) => row.sessionType === 'extra').slice().sort((a,b) => b.workDate.localeCompare(a.workDate) || Number(b.sessionNo || 1) - Number(a.sessionNo || 1));
+  const pending = all.filter((row) => (row.extraReviewStatus || 'pending') === 'pending').length;
+  const approved = all.filter((row) => row.extraReviewStatus === 'approved').length;
+  const rejected = all.filter((row) => row.extraReviewStatus === 'rejected').length;
+  const ongoing = all.filter((row) => !row.clockOut).length;
+  let records = all;
+  if (adminExtraFilter !== 'all') records = records.filter((row) => (row.extraReviewStatus || 'pending') === adminExtraFilter);
+  if (adminExtraEmployee) records = records.filter((row) => row.employeeId === adminExtraEmployee);
+  const options = activeEmployees().map((employee) => `<option value="${employee.id}" ${employee.id === adminExtraEmployee ? 'selected' : ''}>${esc(employee.name)}</option>`).join('');
+  return `<section class="admin-extra-work-view">
+    <div class="admin-work-toolbar"><div><span>추가 근무 검토</span><h2>${esc(monthTitle(adminWorkMonth))}</h2></div><div class="admin-work-actions"><button class="circle-button small" id="adminExtraPrev" aria-label="이전 달">${icon('back')}</button><button class="circle-button small" id="adminExtraNext" aria-label="다음 달">${icon('forward')}</button></div></div>
+    <section class="admin-extra-hero"><div><span>검토 대기</span><b>${pending}</b></div><div><span>인정</span><b>${approved}</b></div><div><span>반려</span><b>${rejected}</b></div><div><span>근무 중</span><b>${ongoing}</b></div></section>
+    <div class="admin-extra-policy"><b>추가근무 검토 기준</b><span>사유 · 상세내용 · 실제 출퇴근 · 휴게시간을 확인한 뒤 인정 또는 반려하세요. 검토 상태는 실제 근태 원본을 삭제하지 않습니다.</span></div>
+    <div class="admin-record-filters"><div class="admin-small-segmented admin-extra-filter">${[['pending','대기'],['approved','인정'],['rejected','반려'],['legacy','기존'],['all','전체']].map(([key,label]) => `<button class="${adminExtraFilter === key ? 'is-active' : ''}" data-extra-filter="${key}">${label}</button>`).join('')}</div><select id="adminExtraEmployee" aria-label="직원 필터"><option value="">전체 직원</option>${options}</select></div>
+    <div class="admin-extra-list">${records.length ? records.map(adminExtraWorkCard).join('') : '<div class="admin-empty-state"><b>조건에 맞는 추가근무가 없어요.</b><span>필터나 조회 월을 변경해 보세요.</span></div>'}</div>
+  </section>`;
+}
+function openAdminExtraReview(attendanceId) {
+  const row = (state.attendance || []).find((item) => item.id === attendanceId && item.sessionType === 'extra');
+  if (!row) return toastMsg('추가 근무 기록을 찾지 못했습니다.');
+  const employee = employeeById(row.employeeId);
+  const status = row.extraReviewStatus || 'pending';
+  const reasonLabel = typeof extraWorkReasonLabel === 'function' ? extraWorkReasonLabel(row.extraReasonCategory) : (row.extraReasonCategory || '사유 없음');
+  const completed = Boolean(row.clockOut);
+  const detail = `<div class="admin-extra-review-grid"><div><span>직원</span><b>${esc(employee?.name || '직원')}</b></div><div><span>날짜</span><b>${esc(row.workDate)}</b></div><div><span>추가 출근</span><b>${esc(fmtTime(row.clockIn))}</b></div><div><span>추가 퇴근</span><b>${esc(fmtTime(row.clockOut))}</b></div><div><span>휴게시간</span><b>${completed ? Number(row.breakMinutes || 0) + '분' : '입력 전'}</b></div><div><span>순 근무시간</span><b>${completed ? esc(formatMinutes(row.workMinutes || 0)) : '근무 중'}</b></div></div>`;
+  const reason = `<section class="admin-extra-reason-box"><span>추가 근무 사유</span><b>${esc(reasonLabel)}</b><p>${esc(row.extraReasonDetail || (status === 'legacy' ? '이 기능 적용 이전 기록이라 사유가 저장되어 있지 않습니다.' : '상세 사유 없음'))}</p></section>`;
+  const review = completed ? `<label class="extra-work-field"><span>관리자 검토 메모 ${status === 'rejected' ? '<b>반려 시 필수</b>' : ''}</span><textarea id="adminExtraReviewNote" rows="4" maxlength="1000" placeholder="판단 근거나 확인 내용을 남겨주세요.">${esc(row.extraReviewNote || '')}</textarea></label><div class="admin-extra-review-actions"><button class="action-button secondary-action" data-extra-review-action="rejected"><span>반려</span></button><button class="action-button primary-action" data-extra-review-action="approved"><span>추가근무 인정</span></button></div>` : '<div class="sheet-notice">현재 추가 근무가 진행 중입니다. 퇴근과 휴게시간 입력이 완료된 뒤 검토할 수 있습니다.</div>';
+  openSheet(`<div class="sheet-heading"><div><span class="sheet-kicker">추가 근무 검토</span><h2>${esc(employee?.name || '직원')} · ${esc(adminExtraReviewLabel(status))}</h2><p>추가 근무의 정당성과 실제 기록을 확인합니다.</p></div></div>${reason}${detail}${review}`, { size:'compact admin-extra-review-sheet' });
+  document.querySelectorAll('[data-extra-review-action]').forEach((button) => {
+    button.onclick = () => runAdminExtraReview(row.id, button.dataset.extraReviewAction);
+  });
+}
+async function runAdminExtraReview(attendanceId, status) {
+  const note = document.querySelector('#adminExtraReviewNote')?.value.trim() || '';
+  if (status === 'rejected' && note.length < 2) return showFieldError('adminExtraReviewNote', '반려 사유를 2자 이상 입력해 주세요.');
+  const button = document.querySelector(`[data-extra-review-action="${status}"]`);
+  setPending(button, true, status === 'approved' ? '인정 처리 중' : '반려 처리 중');
+  try {
+    await api.reviewExtraWork(session.token, attendanceId, status, note);
+    await load(adminWorkMonth);
+    dismissLayer(document.querySelector('.sheet-backdrop'));
+    renderAdmin();
+    toastMsg(status === 'approved' ? '추가 근무를 인정 처리했습니다.' : '추가 근무를 반려 처리했습니다.');
+  } catch (error) {
+    toastMsg(error.message);
+  } finally {
+    if (button?.isConnected) setPending(button, false);
+  }
+}
+function bindAdminExtraWork() {
+  document.querySelector('#adminExtraPrev')?.addEventListener('click', () => adminLoadWorkMonth(shiftMonth(adminWorkMonth, -1)));
+  document.querySelector('#adminExtraNext')?.addEventListener('click', () => adminLoadWorkMonth(shiftMonth(adminWorkMonth, 1)));
+  document.querySelectorAll('[data-extra-filter]').forEach((button) => { button.onclick = () => { adminExtraFilter = button.dataset.extraFilter || 'pending'; renderAdmin(); }; });
+  document.querySelector('#adminExtraEmployee')?.addEventListener('change', (event) => { adminExtraEmployee = event.target.value || ''; renderAdmin(); });
+  document.querySelectorAll('[data-extra-review]').forEach((button) => { button.onclick = () => openAdminExtraReview(button.dataset.extraReview); });
+}
+
 function adminOperationRow(iconName, title, description, value, action, tone = '') {
   return `<button class="admin-operation-row" data-operation-action="${action}"><span class="admin-operation-icon ${tone}">${icon(iconName)}</span><span class="admin-operation-copy"><b>${esc(title)}</b><small>${esc(description)}</small></span>${value ? `<span class="admin-operation-value">${esc(value)}</span>` : ''}${icon('chevron','chevron')}</button>`;
 }
@@ -242,6 +317,7 @@ function bindAdminOperations() {
 
 function adminShellContent() {
   if (adminSection === 'work') return adminWorkViewMarkup();
+  if (adminSection === 'extra') return adminExtraWorkView();
   if (adminSection === 'operations') return adminOperationsView();
   return adminTodayView();
 }
@@ -268,7 +344,7 @@ function bindAdminShell() {
         try { await load(currentMonth()); } catch (error) { toastMsg(error.message); return; }
         adminWorkMonth = month;
       }
-      if (next === 'work') adminWorkMonth = month;
+      if (next === 'work' || next === 'extra') adminWorkMonth = month;
       adminSection = next;
       renderAdmin();
       haptic(5);
@@ -278,6 +354,7 @@ function bindAdminShell() {
   document.querySelector('#adminHeaderAccount')?.addEventListener('click', openLogoutSheet);
   if (adminSection === 'today') bindAdminToday();
   if (adminSection === 'work') bindAdminWork();
+  if (adminSection === 'extra') bindAdminExtraWork();
   if (adminSection === 'operations') bindAdminOperations();
 }
 
