@@ -18,14 +18,27 @@ const wd=(d:string)=>['일','월','화','수','목','금','토'][new Date(`${d}T
 const sl=(a:any)=>a?.session_type==='extra'?`추가 근무 ${Math.max(1,Number(a.session_no||2)-1)}`:'기본 근무';
 const workDays=(rows:any[])=>new Set(rows.filter(a=>a.clock_in).map(a=>a.work_date)).size;
 const hm=(v:any)=>{const [h,m]=String(v||'').slice(0,5).split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:0};
-const scheduledMinutes=(schedule:any)=>schedule?.scheduled_start&&schedule?.scheduled_end?Math.max(0,hm(schedule.scheduled_end)-hm(schedule.scheduled_start)):0;
+const BASE_BREAK_MINUTES=60;
+const scheduledSpanMinutes=(schedule:any)=>schedule?.scheduled_start&&schedule?.scheduled_end?Math.max(0,hm(schedule.scheduled_end)-hm(schedule.scheduled_start)):0;
+const baseBreakMinutes=(schedule:any)=>schedule?.scheduled_start&&schedule?.scheduled_end?Math.min(BASE_BREAK_MINUTES,scheduledSpanMinutes(schedule)):0;
+const reportBreakMinutes=(attendance:any,schedule:any)=>{
+  if(attendance?.session_type==='extra')return Math.max(0,Number(attendance?.break_minutes)||0);
+  if(schedule?.scheduled_start&&schedule?.scheduled_end)return baseBreakMinutes(schedule);
+  return Math.max(0,Number(attendance?.break_minutes)||0);
+};
+const scheduledMinutes=(schedule:any)=>Math.max(0,scheduledSpanMinutes(schedule)-baseBreakMinutes(schedule));
+const actualMinutes=(attendance:any,schedule:any=null)=>{
+  if(!attendance?.clock_in)return 0;
+  const gross=Math.max(0,Number(attendance?.work_minutes)||0);
+  if(attendance?.session_type==='extra')return gross;
+  return Math.max(0,gross-reportBreakMinutes(attendance,schedule));
+};
 const settlementMinutes=(attendance:any,schedule:any)=>{
   if(!attendance?.clock_in)return 0;
-  if(attendance?.session_type==='extra')return Math.max(0,Number(attendance?.work_minutes)||0);
+  if(attendance?.session_type==='extra')return actualMinutes(attendance,schedule);
   if(schedule?.scheduled_start&&schedule?.scheduled_end&&attendance?.clock_out)return scheduledMinutes(schedule);
-  return Math.max(0,Number(attendance?.work_minutes)||0);
+  return actualMinutes(attendance,schedule);
 };
-const actualMinutes=(attendance:any)=>Math.max(0,Number(attendance?.work_minutes)||0);
 
 const sheet=(rows:string[],merges:string[],widths:number[],freeze:number,dim:string)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="${dim}"/><sheetViews><sheetView workbookViewId="0">${freeze?`<pane ySplit="${freeze-1}" topLeftCell="A${freeze}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.22" right="0.22" top="0.35" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L근태관리 보고서&amp;C페이지 &amp;P / &amp;N&amp;R시스템 출력</oddFooter></headerFooter></worksheet>`;
 
