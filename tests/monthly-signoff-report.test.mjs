@@ -41,12 +41,14 @@ test('admin can sign only after all relevant employees have valid signoffs',()=>
   assert.match(ui,/관리자 최종 서명/);
 });
 
-test('Excel export is blocked until employee and admin signatures are valid',()=>{
-  assert.match(ui,/if\(!status\.allEmployeesValid\|\|!status\.adminValid\)/);
-  assert.match(ui,/월말 서명을 완료한 뒤 Excel을 출력할 수 있습니다/);
-  assert.match(report,/validateMonthlySignatures/);
-  assert.match(report,/모든 근로자의 월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다/);
-  assert.match(report,/관리자 월 마감 서명을 완료한 뒤 Excel을 출력할 수 있습니다/);
+test('unsigned Excel export warns once but remains downloadable with blank signature fields',()=>{
+  assert.match(ui,/openUnsignedExcelWarning/);
+  assert.match(ui,/서명 없이 다운로드/);
+  assert.match(ui,/수기로 서명할 수 있습니다/);
+  assert.match(report,/collectMonthlySignatures/);
+  assert.match(report,/BLANK_SIGNATURE_DATA_URL/);
+  assert.doesNotMatch(report,/validateMonthlySignatures/);
+  assert.doesNotMatch(report,/월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다/);
 });
 
 test('employee report sheets include a 60-minute base break column and subtract breaks from work time',()=>{
@@ -81,5 +83,5 @@ test('signoff tables are private service-only records',()=>{
 test('PWA cache is bumped so installed apps receive month-end signoff UI',()=>{
   assert.match(build,/monthly-signoff\.js/);
   assert.match(build,/styles-monthly-signoff\.css/);
-  assert.match(build,/attendance-management-v28-hardening-v10/);
+  assert.match(build,/attendance-management-v28-hardening-v11/);
 });
