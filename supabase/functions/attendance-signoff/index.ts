@@ -53,11 +53,23 @@ async function employeeSnapshot(employeeId:string,month:string){
 }
 function summary(d:any){
   const attendance=d.attendance||[];
-  const scheduledDays=new Set([...(d.schedules||[]),...(d.extraSchedules||[])].map((r:any)=>r.work_date)).size;
+  const schedules=d.schedules||[];
+  const scheduledDays=new Set([...schedules,...(d.extraSchedules||[])].map((r:any)=>r.work_date)).size;
   const attendanceDays=new Set(attendance.filter((r:any)=>r.clock_in).map((r:any)=>r.work_date)).size;
   const sessions=attendance.filter((r:any)=>r.clock_in).length;
-  const recordedBreak=attendance.reduce((n:number,r:any)=>n+Number(r.break_minutes||0),0);
-  return{scheduledDays,attendanceDays,sessions,recordedBreakMinutes:recordedBreak};
+  const scheduleMap=new Map(schedules.map((r:any)=>[r.work_date,r]));
+  const minutes=(value:any)=>{const[h,m]=String(value||'').slice(0,5).split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h*60+m:0;};
+  const breakMinutes=attendance.reduce((n:number,r:any)=>{
+    if(!r.clock_in)return n;
+    if(r.session_type==='extra')return n+Math.max(0,Number(r.break_minutes||0));
+    const schedule:any=scheduleMap.get(r.work_date);
+    if(schedule?.scheduled_start&&schedule?.scheduled_end){
+      const span=Math.max(0,minutes(schedule.scheduled_end)-minutes(schedule.scheduled_start));
+      return n+Math.min(60,span);
+    }
+    return n+Math.max(0,Number(r.break_minutes||0));
+  },0);
+  return{scheduledDays,attendanceDays,sessions,recordedBreakMinutes:breakMinutes};
 }
 async function relevantEmployeeIds(month:string){
   const d=await monthData(month,null);
