@@ -81,5 +81,5 @@ test('signoff tables are private service-only records',()=>{
 test('PWA cache is bumped so installed apps receive month-end signoff UI',()=>{
   assert.match(build,/monthly-signoff\.js/);
   assert.match(build,/styles-monthly-signoff\.css/);
-  assert.match(build,/attendance-management-v28-hardening-v9/);
+  assert.match(build,/attendance-management-v28-hardening-v10/);
 });
