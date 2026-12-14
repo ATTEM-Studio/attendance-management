@@ -94,7 +94,7 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
   let rows:string[]=[];
   rows.push(
     rw(1,[sc(1,1,'근태관리 월간 보고서',1)],30),
-    rw(2,[sc(2,1,'근무 정산 참고용 · 기본근무=할당시간 · 추가근무=실제시간',2)]),
+    rw(2,[sc(2,1,'휴게시간 제외 기준 · 기본근무=할당시간-휴게 60분 · 추가근무=실제시간',2)]),
     rw(4,[sc(4,1,'사업장',3),sc(4,2,store,4),sc(4,5,'대상기간',3),sc(4,6,month,4),sc(4,10,'출력일',3),sc(4,11,new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul'}).format(new Date()),4)]),
     rw(6,[sc(6,1,'근무 인원',5),nc(6,2,rel.length,6),sc(6,3,'총 근무일',5),nc(6,4,overallWorkDays,6),sc(6,5,'정산 근무시간',5),sc(6,6,fm(tw),6),sc(6,7,'지각',5),nc(6,8,att.filter(a=>a.late_minutes>0).length,6),sc(6,9,'조퇴',5),nc(6,10,att.filter(a=>a.early_leave_minutes>0).length,6),sc(6,11,'연장근무',5),sc(6,12,fm(ov),6)]),
     rw(8,['직원','직급','근무일','근무구간','정산 근무','지각','조퇴','연장'].map((v,i)=>sc(8,i+1,v,7)))
@@ -116,7 +116,7 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
     rows.push(rw(r,[
       sc(r,1,x.work_date,8),sc(r,2,wd(x.work_date),8),sc(r,3,x.emp.name,9),sc(r,4,x.emp.position,8),
       sc(r,5,a?sl(a):'기본 근무',8),sc(r,6,String(s.scheduled_start||'').slice(0,5),8),sc(r,7,String(s.scheduled_end||'').slice(0,5),8),
-      sc(r,8,ft(a?.clock_in),8),sc(r,9,ft(a?.clock_out),8),sc(r,10,a?.clock_in?fm(actualMinutes(a)):'',8),sc(r,11,a?.clock_in?fm(settlementMinutes(a,s)):'',10),
+      sc(r,8,ft(a?.clock_in),8),sc(r,9,ft(a?.clock_out),8),sc(r,10,a?.clock_in?fm(actualMinutes(a,s)):'',8),sc(r,11,a?.clock_in?fm(settlementMinutes(a,s)):'',10),
       sc(r,12,a?.late_minutes||'',8),sc(r,13,a?.early_leave_minutes||'',8),sc(r,14,a?.overtime_minutes||'',8)
     ]));
     r++;
