@@ -51,6 +51,34 @@ test('unsigned Excel export warns once but remains downloadable with blank signa
   assert.doesNotMatch(report,/월말 확인 서명이 완료된 뒤 Excel을 출력할 수 있습니다/);
 });
 
+test('blank signature fallback is a structurally valid PNG with correct CRCs',()=>{
+  const match=report.match(/BLANK_SIGNATURE_DATA_URL='data:image\/png;base64,([^']+)'/);
+  assert.ok(match,'blank signature PNG constant must exist');
+  const bytes=Buffer.from(match[1],'base64');
+  assert.deepEqual([...bytes.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+
+  const crc32=(buffer)=>{
+    let crc=0xffffffff;
+    for(const byte of buffer){
+      crc^=byte;
+      for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+    }
+    return (crc^0xffffffff)>>>0;
+  };
+  let offset=8;
+  let sawIEND=false;
+  while(offset+12<=bytes.length){
+    const length=bytes.readUInt32BE(offset);
+    const type=bytes.subarray(offset+4,offset+8);
+    const data=bytes.subarray(offset+8,offset+8+length);
+    const expected=bytes.readUInt32BE(offset+8+length);
+    assert.equal(crc32(Buffer.concat([type,data])),expected,'PNG chunk CRC must match');
+    offset+=12+length;
+    if(type.toString('ascii')==='IEND'){sawIEND=true;break;}
+  }
+  assert.equal(sawIEND,true);
+});
+
 test('employee report sheets include a 60-minute base break column and subtract breaks from work time',()=>{
   assert.match(report,/const BASE_BREAK_MINUTES=60/);
   assert.match(report,/scheduledSpanMinutes\(schedule\)-baseBreakMinutes\(schedule\)/);
