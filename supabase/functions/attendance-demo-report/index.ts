@@ -41,11 +41,10 @@ const settlementMinutes=(attendance:any,schedule:any)=>{
 
 const sheet=(rows:string[],merges:string[],widths:number[],freeze:number,dim:string,drawing=false)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="${dim}"/><sheetViews><sheetView workbookViewId="0">${freeze?`<pane ySplit="${freeze-1}" topLeftCell="A${freeze}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells>`:''}${drawing?'<drawing r:id="rId1"/>':''}<pageMargins left="0.22" right="0.22" top="0.35" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L근태관리 보고서&amp;C페이지 &amp;P / &amp;N&amp;R시스템 출력</oddFooter></headerFooter></worksheet>`;
 
-const pngBytes=(dataUrl:string)=>{const raw=String(dataUrl||'').replace(/^data:image\/png;base64,/,'');const bin=atob(raw);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
-const BLANK_SIGNATURE_DATA_URL='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//8/AwAI/AL+p5qgoAAAAABJRU5ErkJggg==';
-const drawing=(employeeRel='rId1',adminRel='rId2')=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="근로자 서명"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${employeeRel}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="관리자 서명"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${adminRel}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`;
-const drawingRels=(employeeImage:string,adminImage:string)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${employeeImage}"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${adminImage}"/></Relationships>`;
-
+const pngBytes=(dataUrl:string)=>{const raw=String(dataUrl||'').replace(/^data:image\/png;base64/,'').replace(/^,/,'');const bin=atob(raw);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
+type SignaturePicture={relId:string;image:string;sign:any;name:string;fromCol:number;toCol:number;picId:number};
+const drawing=(pictures:SignaturePicture[])=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${pictures.map(p=>`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${p.fromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${p.toCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${p.picId}" name="${p.name}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${p.relId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`;
+const drawingRels=(pictures:SignaturePicture[])=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${pictures.map(p=>`<Relationship Id="${p.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${p.image}"/>`).join('')}</Relationships>`;
 
 const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="18"/><color rgb="FF111827"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF1F2937"/><name val="Arial"/></font><font><b/><sz val="9"/><color rgb="FF5B6472"/><name val="Arial"/></font><font><b/><sz val="9"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1677FF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF3FF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4F6F8"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF8F0"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFE1E5EA"/></left><right style="thin"><color rgb="FFE1E5EA"/></right><top style="thin"><color rgb="FFE1E5EA"/></top><bottom style="thin"><color rgb="FFE1E5EA"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="11"><xf/><xf fontId="1" applyFont="1"/><xf fontId="3" applyFont="1"/><xf fontId="3" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="2" borderId="1" applyFont="1" applyBorder="1"/><xf fontId="3" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="2" borderId="1" applyFont="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="4" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" wrapText="1"/></xf><xf borderId="1" applyBorder="1"><alignment horizontal="center"/></xf><xf borderId="1" applyBorder="1"/><xf fontId="2" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
@@ -128,14 +127,15 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
 
 
   let personalNo=0;
+  let drawingNo=0;
   for(const e of rel){
     personalNo++;
     const name=`${e.name.replace(/[\\/?*\[\]:]/g,' ').slice(0,26)}_근태`.slice(0,31);
     names.push(name);
     const er=rec.filter(x=>x.employee_id===e.id);
     const aa=att.filter(a=>a.employee_id===e.id);
-    const employeeSign=signaturePack.employee.get(e.id)||{signature_data_url:BLANK_SIGNATURE_DATA_URL};
-    const adminSign=signaturePack.admin||{signature_data_url:BLANK_SIGNATURE_DATA_URL};
+    const employeeSign=signaturePack.employee.get(e.id)||null;
+    const adminSign=signaturePack.admin||null;
     const totalBreak=er.reduce((n,x)=>n+(x.attendance?.clock_in?reportBreakMinutes(x.attendance,x.schedule):0),0);
     const actualTotal=er.reduce((n,x)=>n+actualMinutes(x.attendance,x.schedule),0);
     const settlementTotal=er.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0);
@@ -170,13 +170,14 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
     rows.push(rw(r,[sc(r,1,'월 합계',10),sc(r,5,fm(totalBreak),10),sc(r,8,fm(actualTotal),10),sc(r,9,fm(settlementTotal),10),sc(r,10,String(aa.reduce((n,a)=>n+(a.late_minutes||0),0)),10),sc(r,11,String(aa.reduce((n,a)=>n+(a.early_leave_minutes||0),0)),10),sc(r,12,fm(aa.reduce((n,a)=>n+(a.overtime_minutes||0),0)),10)]));
     const merges=['A1:M1','A2:I2','J3:K3','L3:M3',`A${r}:D${r}`];
     const sheetIndex=sheets.length+1;
-    const drawingIndex=personalNo;
-    const employeeImage=`signature-employee-${personalNo}.png`;
-    const adminImage=`signature-admin-${personalNo}.png`;
-    sheets.push(sheet(rows,merges,[11,6,12,16,10,10,10,10,10,7,7,8,20],9,`A1:M${r}`,true));
+    const pictures:SignaturePicture[]=[];
+    if(employeeSign) pictures.push({relId:'rId'+(pictures.length+1),image:`signature-employee-${personalNo}.png`,sign:employeeSign,name:'근로자 서명',fromCol:9,toCol:11,picId:pictures.length+1});
+    if(adminSign) pictures.push({relId:'rId'+(pictures.length+1),image:`signature-admin-${personalNo}.png`,sign:adminSign,name:'관리자 서명',fromCol:11,toCol:13,picId:pictures.length+1});
+    const hasDrawing=pictures.length>0;
+    sheets.push(sheet(rows,merges,[11,6,12,16,10,10,10,10,10,7,7,8,20],9,`A1:M${r}`,hasDrawing));
     areas.push(`$A$1:$M${r}`);
     titles.push(9);
-    drawingMeta.push({sheetIndex,drawingIndex,employeeImage,adminImage,employeeSign,adminSign});
+    if(hasDrawing){drawingNo++;drawingMeta.push({sheetIndex,drawingIndex:drawingNo,pictures});}
   }
 
   const wbs=names.map((n,i)=>`<sheet name="${esc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('');
@@ -196,10 +197,9 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[],signat
   sheets.forEach((x,i)=>z[`xl/worksheets/sheet${i+1}.xml`]=strToU8(x));
   for(const meta of drawingMeta){
     z[`xl/worksheets/_rels/sheet${meta.sheetIndex}.xml.rels`]=strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${meta.drawingIndex}.xml"/></Relationships>`);
-    z[`xl/drawings/drawing${meta.drawingIndex}.xml`]=strToU8(drawing());
-    z[`xl/drawings/_rels/drawing${meta.drawingIndex}.xml.rels`]=strToU8(drawingRels(meta.employeeImage,meta.adminImage));
-    z[`xl/media/${meta.employeeImage}`]=pngBytes(meta.employeeSign.signature_data_url);
-    z[`xl/media/${meta.adminImage}`]=pngBytes(meta.adminSign.signature_data_url);
+    z[`xl/drawings/drawing${meta.drawingIndex}.xml`]=strToU8(drawing(meta.pictures));
+    z[`xl/drawings/_rels/drawing${meta.drawingIndex}.xml.rels`]=strToU8(drawingRels(meta.pictures));
+    for(const picture of meta.pictures) z[`xl/media/${picture.image}`]=pngBytes(picture.sign.signature_data_url);
   }
   return zipSync(z,{level:6});
 }
