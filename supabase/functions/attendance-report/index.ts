@@ -49,7 +49,7 @@ const drawingRels=(employeeImage:string,adminImage:string)=>`<?xml version="1.0"
 
 const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="18"/><color rgb="FF111827"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF1F2937"/><name val="Arial"/></font><font><b/><sz val="9"/><color rgb="FF5B6472"/><name val="Arial"/></font><font><b/><sz val="9"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1677FF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF3FF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4F6F8"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF8F0"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFE1E5EA"/></left><right style="thin"><color rgb="FFE1E5EA"/></right><top style="thin"><color rgb="FFE1E5EA"/></top><bottom style="thin"><color rgb="FFE1E5EA"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="11"><xf/><xf fontId="1" applyFont="1"/><xf fontId="3" applyFont="1"/><xf fontId="3" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="2" borderId="1" applyFont="1" applyBorder="1"/><xf fontId="3" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="2" borderId="1" applyFont="1" applyBorder="1"><alignment horizontal="center"/></xf><xf fontId="4" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" wrapText="1"/></xf><xf borderId="1" applyBorder="1"><alignment horizontal="center"/></xf><xf borderId="1" applyBorder="1"/><xf fontId="2" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-function build(store:string,month:string,emps:any[],sched:any[],att:any[]){
+function build(store:string,month:string,emps:any[],sched:any[],att:any[],signaturePack:{employee:Map<string,any>,admin:any}){
   const E=new Map(emps.map(e=>[e.id,e]));
   const S=new Map(sched.map(x=>[`${x.employee_id}|${x.work_date}`,x]));
   const attendanceByDay=new Map<string,any[]>();
@@ -85,8 +85,9 @@ function build(store:string,month:string,emps:any[],sched:any[],att:any[]){
   const names=['통합 근태관리'];
   const areas:string[]=[];
   const titles:number[]=[];
+  const drawingMeta:any[]=[];
   const tw=rec.reduce((n,x)=>n+settlementMinutes(x.attendance,x.schedule),0);
-  const actualTw=att.reduce((n,a)=>n+actualMinutes(a),0);
+  const actualTw=rec.reduce((n,x)=>n+actualMinutes(x.attendance,x.schedule),0);
   const ov=att.reduce((n,a)=>n+(a.overtime_minutes||0),0);
   const overallWorkDays=new Set(att.filter(a=>a.clock_in).map(a=>`${a.employee_id}|${a.work_date}`)).size;
 
